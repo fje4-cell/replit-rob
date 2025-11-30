@@ -1,7 +1,14 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEngagementSchema, insertClientSchema } from "@shared/schema";
+import {
+  insertEngagementSchema,
+  insertClientSchema,
+  insertClientDocumentSchema,
+  insertCommunicationSchema,
+  insertEngagementCostSchema,
+  insertTrainerAvailabilitySchema,
+} from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(
@@ -157,6 +164,212 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching engagement events:", error);
       res.status(500).json({ error: "Failed to fetch engagement events" });
+    }
+  });
+
+  // Users/Trainers API
+  app.get("/api/users", async (req: Request, res: Response) => {
+    try {
+      const users = await storage.getUsers();
+      res.json(users);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ error: "Failed to fetch users" });
+    }
+  });
+
+  app.get("/api/trainers", async (req: Request, res: Response) => {
+    try {
+      const trainers = await storage.getTrainers();
+      res.json(trainers);
+    } catch (error) {
+      console.error("Error fetching trainers:", error);
+      res.status(500).json({ error: "Failed to fetch trainers" });
+    }
+  });
+
+  // Active Clients API
+  app.get("/api/clients/active", async (req: Request, res: Response) => {
+    try {
+      const clients = await storage.getActiveClients();
+      res.json(clients);
+    } catch (error) {
+      console.error("Error fetching active clients:", error);
+      res.status(500).json({ error: "Failed to fetch active clients" });
+    }
+  });
+
+  // Client Documents API
+  app.get("/api/clients/:clientId/documents", async (req: Request, res: Response) => {
+    try {
+      const documents = await storage.getClientDocuments(req.params.clientId);
+      res.json(documents);
+    } catch (error) {
+      console.error("Error fetching client documents:", error);
+      res.status(500).json({ error: "Failed to fetch client documents" });
+    }
+  });
+
+  app.post("/api/clients/:clientId/documents", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertClientDocumentSchema.safeParse({
+        ...req.body,
+        clientId: req.params.clientId,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid document data", details: parsed.error.errors });
+      }
+      const document = await storage.createClientDocument(parsed.data);
+      res.status(201).json(document);
+    } catch (error) {
+      console.error("Error creating client document:", error);
+      res.status(500).json({ error: "Failed to create client document" });
+    }
+  });
+
+  app.delete("/api/documents/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteClientDocument(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Document not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting document:", error);
+      res.status(500).json({ error: "Failed to delete document" });
+    }
+  });
+
+  // Communications API
+  app.get("/api/engagements/:engagementId/communications", async (req: Request, res: Response) => {
+    try {
+      const communications = await storage.getCommunicationsByEngagement(req.params.engagementId);
+      res.json(communications);
+    } catch (error) {
+      console.error("Error fetching communications:", error);
+      res.status(500).json({ error: "Failed to fetch communications" });
+    }
+  });
+
+  app.post("/api/engagements/:engagementId/communications", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertCommunicationSchema.safeParse({
+        ...req.body,
+        engagementId: req.params.engagementId,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid communication data", details: parsed.error.errors });
+      }
+      const communication = await storage.createCommunication(parsed.data);
+      res.status(201).json(communication);
+    } catch (error) {
+      console.error("Error creating communication:", error);
+      res.status(500).json({ error: "Failed to create communication" });
+    }
+  });
+
+  // Engagement Costs API
+  app.get("/api/engagements/:engagementId/costs", async (req: Request, res: Response) => {
+    try {
+      const costs = await storage.getEngagementCosts(req.params.engagementId);
+      res.json(costs);
+    } catch (error) {
+      console.error("Error fetching engagement costs:", error);
+      res.status(500).json({ error: "Failed to fetch engagement costs" });
+    }
+  });
+
+  app.post("/api/engagements/:engagementId/costs", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertEngagementCostSchema.safeParse({
+        ...req.body,
+        engagementId: req.params.engagementId,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid cost data", details: parsed.error.errors });
+      }
+      const cost = await storage.createEngagementCost(parsed.data);
+      res.status(201).json(cost);
+    } catch (error) {
+      console.error("Error creating engagement cost:", error);
+      res.status(500).json({ error: "Failed to create engagement cost" });
+    }
+  });
+
+  app.put("/api/costs/:id", async (req: Request, res: Response) => {
+    try {
+      const cost = await storage.updateEngagementCost(req.params.id, req.body);
+      if (!cost) {
+        return res.status(404).json({ error: "Cost not found" });
+      }
+      res.json(cost);
+    } catch (error) {
+      console.error("Error updating cost:", error);
+      res.status(500).json({ error: "Failed to update cost" });
+    }
+  });
+
+  app.delete("/api/costs/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteEngagementCost(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Cost not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting cost:", error);
+      res.status(500).json({ error: "Failed to delete cost" });
+    }
+  });
+
+  // Trainer Availability API
+  app.get("/api/trainers/:trainerId/availability", async (req: Request, res: Response) => {
+    try {
+      const availability = await storage.getTrainerAvailability(req.params.trainerId);
+      res.json(availability);
+    } catch (error) {
+      console.error("Error fetching trainer availability:", error);
+      res.status(500).json({ error: "Failed to fetch trainer availability" });
+    }
+  });
+
+  app.get("/api/trainers/:trainerId/events", async (req: Request, res: Response) => {
+    try {
+      const events = await storage.getScheduledEventsByTrainer(req.params.trainerId);
+      res.json(events);
+    } catch (error) {
+      console.error("Error fetching trainer events:", error);
+      res.status(500).json({ error: "Failed to fetch trainer events" });
+    }
+  });
+
+  app.post("/api/trainers/:trainerId/availability", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertTrainerAvailabilitySchema.safeParse({
+        ...req.body,
+        trainerId: req.params.trainerId,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid availability data", details: parsed.error.errors });
+      }
+      const availability = await storage.createTrainerAvailability(parsed.data);
+      res.status(201).json(availability);
+    } catch (error) {
+      console.error("Error creating trainer availability:", error);
+      res.status(500).json({ error: "Failed to create trainer availability" });
+    }
+  });
+
+  app.delete("/api/availability/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteTrainerAvailability(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Availability block not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting availability:", error);
+      res.status(500).json({ error: "Failed to delete availability" });
     }
   });
 

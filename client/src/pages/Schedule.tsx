@@ -1,15 +1,38 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { ScheduleCalendar } from "@/components/ScheduleCalendar";
 import { SlotFinder } from "@/components/SlotFinder";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
+  DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
   Calendar,
@@ -22,16 +45,21 @@ import {
   Monitor,
   FileText,
   ExternalLink,
+  Plus,
+  Trash2,
+  CalendarOff,
+  AlertCircle,
 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { User as UserType, TrainerAvailability, ScheduledEvent } from "@shared/schema";
 
-// Helper to get dates relative to today
 const getRelativeDate = (daysFromNow: number) => {
   const date = new Date();
   date.setDate(date.getDate() + daysFromNow);
   return date;
 };
 
-// todo: remove mock functionality
 const mockEvents = [
   {
     id: "EVT-001",
@@ -103,10 +131,76 @@ const mockEvents = [
 
 type ScheduleEvent = typeof mockEvents[number];
 
+const blockReasons = [
+  { value: "vacation", label: "Vacation" },
+  { value: "holiday", label: "Holiday" },
+  { value: "personal", label: "Personal Day" },
+  { value: "training", label: "Internal Training" },
+  { value: "conference", label: "Conference" },
+  { value: "other", label: "Other" },
+];
+
+function formatDate(date: Date | string | null | undefined): string {
+  if (!date) return 'N/A';
+  const d = new Date(date);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 export default function Schedule() {
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("calendar");
   const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [blockDialogOpen, setBlockDialogOpen] = useState(false);
+  const [selectedTrainerId, setSelectedTrainerId] = useState("");
+  const [newBlock, setNewBlock] = useState({
+    startDate: "",
+    endDate: "",
+    reason: "vacation",
+    notes: "",
+  });
+
+  const { data: trainers = [], isLoading: trainersLoading } = useQuery<UserType[]>({
+    queryKey: ['/api/trainers'],
+  });
+
+  const { data: trainerAvailability = [], isLoading: availabilityLoading } = useQuery<TrainerAvailability[]>({
+    queryKey: ['/api/trainers', selectedTrainerId, 'availability'],
+    enabled: !!selectedTrainerId,
+  });
+
+  const createBlockMutation = useMutation({
+    mutationFn: async (data: typeof newBlock) => {
+      return apiRequest('POST', `/api/trainers/${selectedTrainerId}/availability`, {
+        startDate: new Date(data.startDate),
+        endDate: new Date(data.endDate),
+        type: 'blocked',
+        reason: `${blockReasons.find(r => r.value === data.reason)?.label}${data.notes ? ': ' + data.notes : ''}`,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/trainers', selectedTrainerId, 'availability'] });
+      setBlockDialogOpen(false);
+      setNewBlock({ startDate: "", endDate: "", reason: "vacation", notes: "" });
+      toast({ title: "Time Blocked", description: "The time has been blocked successfully." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to block time.", variant: "destructive" });
+    },
+  });
+
+  const deleteBlockMutation = useMutation({
+    mutationFn: async (blockId: string) => {
+      return apiRequest('DELETE', `/api/availability/${blockId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/trainers', selectedTrainerId, 'availability'] });
+      toast({ title: "Block Removed", description: "The blocked time has been removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to remove blocked time.", variant: "destructive" });
+    },
+  });
 
   const handleEventClick = (id: string) => {
     const event = mockEvents.find((e) => e.id === id);
@@ -142,6 +236,8 @@ export default function Schedule() {
     }
   };
 
+  const selectedTrainer = trainers.find(t => t.id === selectedTrainerId);
+
   return (
     <div className="space-y-6">
       <div>
@@ -161,6 +257,10 @@ export default function Schedule() {
             <Search className="h-4 w-4 mr-2" />
             Find Slots
           </TabsTrigger>
+          <TabsTrigger value="availability" data-testid="tab-availability">
+            <CalendarOff className="h-4 w-4 mr-2" />
+            Block Time
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="calendar" className="mt-6">
@@ -173,6 +273,169 @@ export default function Schedule() {
 
         <TabsContent value="find-slots" className="mt-6">
           <SlotFinder />
+        </TabsContent>
+
+        <TabsContent value="availability" className="mt-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg font-semibold flex items-center gap-2">
+                <CalendarOff className="h-5 w-5" />
+                Manage Trainer Availability
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-end gap-4 flex-wrap">
+                <div className="space-y-2 flex-1 min-w-[250px]">
+                  <Label>Select Trainer</Label>
+                  {trainersLoading ? (
+                    <Skeleton className="h-10 w-full" />
+                  ) : (
+                    <Select
+                      value={selectedTrainerId}
+                      onValueChange={setSelectedTrainerId}
+                    >
+                      <SelectTrigger data-testid="select-trainer-availability">
+                        <SelectValue placeholder="Select a trainer" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {trainers.map((trainer) => (
+                          <SelectItem key={trainer.id} value={trainer.id}>
+                            {trainer.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+
+                {selectedTrainerId && (
+                  <Dialog open={blockDialogOpen} onOpenChange={setBlockDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button data-testid="button-block-time">
+                        <Plus className="h-4 w-4 mr-2" />
+                        Block Time
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Block Time for {selectedTrainer?.name}</DialogTitle>
+                      </DialogHeader>
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label>Start Date</Label>
+                            <Input
+                              type="date"
+                              value={newBlock.startDate}
+                              onChange={(e) => setNewBlock({ ...newBlock, startDate: e.target.value })}
+                              data-testid="input-block-start"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>End Date</Label>
+                            <Input
+                              type="date"
+                              value={newBlock.endDate}
+                              onChange={(e) => setNewBlock({ ...newBlock, endDate: e.target.value })}
+                              data-testid="input-block-end"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Reason</Label>
+                          <Select
+                            value={newBlock.reason}
+                            onValueChange={(value) => setNewBlock({ ...newBlock, reason: value })}
+                          >
+                            <SelectTrigger data-testid="select-block-reason">
+                              <SelectValue placeholder="Select reason" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {blockReasons.map((reason) => (
+                                <SelectItem key={reason.value} value={reason.value}>
+                                  {reason.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Notes (Optional)</Label>
+                          <Textarea
+                            placeholder="Additional details..."
+                            value={newBlock.notes}
+                            onChange={(e) => setNewBlock({ ...newBlock, notes: e.target.value })}
+                            data-testid="input-block-notes"
+                          />
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button variant="outline" onClick={() => setBlockDialogOpen(false)}>Cancel</Button>
+                        <Button
+                          onClick={() => createBlockMutation.mutate(newBlock)}
+                          disabled={createBlockMutation.isPending || !newBlock.startDate || !newBlock.endDate}
+                        >
+                          Block Time
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+                )}
+              </div>
+
+              {selectedTrainerId ? (
+                availabilityLoading ? (
+                  <Skeleton className="h-48" />
+                ) : trainerAvailability.length === 0 ? (
+                  <div className="text-center py-8">
+                    <CalendarOff className="h-12 w-12 mx-auto text-muted-foreground mb-2" />
+                    <p className="text-sm text-muted-foreground">
+                      No blocked time for {selectedTrainer?.name}. Click "Block Time" to add vacation or unavailable dates.
+                    </p>
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Start Date</TableHead>
+                        <TableHead>End Date</TableHead>
+                        <TableHead>Reason</TableHead>
+                        <TableHead className="w-[80px]">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {trainerAvailability.map((block) => (
+                        <TableRow key={block.id}>
+                          <TableCell>{formatDate(block.startDate)}</TableCell>
+                          <TableCell>{formatDate(block.endDate)}</TableCell>
+                          <TableCell>
+                            <Badge variant="secondary">{block.reason || 'Blocked'}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => deleteBlockMutation.mutate(block.id)}
+                              disabled={deleteBlockMutation.isPending}
+                            >
+                              <Trash2 className="h-4 w-4 text-muted-foreground" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )
+              ) : (
+                <div className="text-center py-8">
+                  <User className="h-12 w-12 mx-auto text-muted-foreground mb-2" />
+                  <p className="text-sm text-muted-foreground">
+                    Select a trainer to view and manage their blocked time.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
 

@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useRoute, Link } from "wouter";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -37,6 +39,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Switch } from "@/components/ui/switch";
 import {
   ArrowLeft,
   Building2,
@@ -55,114 +58,19 @@ import {
   MapPin,
   CheckCircle2,
   AlertCircle,
+  DollarSign,
+  Mail,
+  Phone,
+  Trash2,
+  Sparkles,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MaterialsChecklist } from "@/components/MaterialsChecklist";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Engagement, Client, User, Communication, EngagementCost } from "@shared/schema";
 
-// todo: remove mock functionality
-const mockEngagement = {
-  id: "TR-2024-042",
-  title: "AI Fundamentals for Product Teams",
-  client: {
-    id: "client-001",
-    name: "Acme Corporation",
-    contactName: "John Smith",
-    contactEmail: "john.smith@acme.com",
-  },
-  status: "confirmed",
-  deliveryMode: "Virtual",
-  preferredStartDate: "Dec 15, 2024",
-  preferredEndDate: "Dec 15, 2024",
-  duration: "Half Day (4 hours)",
-  participantCount: 24,
-  objectives: "Provide foundational AI knowledge for product teams to better evaluate and integrate AI capabilities into their products.",
-  notes: "Client prefers morning sessions. Focus on practical applications.",
-  manager: { name: "Sarah Chen", initials: "SC" },
-  trainer: { name: "John Smith", initials: "JS" },
-  stage: "Curriculum Dev",
-  proposalDueDate: "Nov 20, 2024",
-  sowDueDate: "Nov 25, 2024",
-  outlineDueDate: "Dec 1, 2024",
-  materialsDueDate: "Dec 10, 2024",
-  createdAt: "Nov 15, 2024",
-};
-
-const mockDocuments = [
-  {
-    id: "DOC-001",
-    type: "proposal",
-    title: "AI Workshop Proposal.pdf",
-    status: "final",
-    version: "Current",
-    updatedAt: "Nov 28, 2024",
-  },
-  {
-    id: "DOC-002",
-    type: "sow",
-    title: "Statement of Work.docx",
-    status: "signed",
-    version: "v2.0",
-    updatedAt: "Nov 25, 2024",
-  },
-  {
-    id: "DOC-003",
-    type: "run_of_show",
-    title: "Workshop Agenda.pdf",
-    status: "draft",
-    version: "v1.1",
-    updatedAt: "Nov 30, 2024",
-  },
-  {
-    id: "DOC-004",
-    type: "courseware",
-    title: "AI Fundamentals Slides.pptx",
-    status: "draft",
-    version: "v1.0",
-    updatedAt: "Nov 29, 2024",
-  },
-];
-
-const mockScheduledEvents = [
-  {
-    id: "EVT-001",
-    title: "AI Fundamentals Workshop - Day 1",
-    date: "Dec 15, 2024",
-    startTime: "9:00 AM",
-    endTime: "1:00 PM",
-    mode: "Virtual",
-    status: "confirmed",
-    instructor: "John Smith",
-  },
-];
-
-const mockMaterialsItems = [
-  {
-    id: "ITEM-001",
-    name: "Participant Guides",
-    category: "materials" as const,
-    status: "shipped" as const,
-    comments: "FedEx tracking #1234567890",
-    lastUpdated: "Nov 30",
-    updatedBy: "Sarah",
-  },
-  {
-    id: "ITEM-002",
-    name: "Trainer Kit",
-    category: "materials" as const,
-    status: "ordered" as const,
-    lastUpdated: "Nov 29",
-    updatedBy: "Maria",
-  },
-  {
-    id: "ITEM-003",
-    name: "Zoom Link Test",
-    category: "logistics" as const,
-    status: "not_started" as const,
-    lastUpdated: "Nov 25",
-    updatedBy: "Sarah",
-  },
-];
+type EngagementWithRelations = Engagement & { client?: Client; manager?: User };
 
 const documentTypeLabels: Record<string, string> = {
   proposal: "Proposal",
@@ -180,12 +88,141 @@ const statusLabels: Record<string, { label: string; variant: "default" | "second
   final: { label: "Final", variant: "default" },
 };
 
+const engagementStatusLabels: Record<string, { label: string; description: string }> = {
+  inquiry: { label: "Inquiry", description: "From time of request to scoping call" },
+  processing: { label: "Processing", description: "Proposal, SOW, Draft run of show" },
+  tentative: { label: "Tentative", description: "Dates held for the engagement" },
+  scheduled: { label: "Scheduled", description: "Confirmed date on calendar" },
+  in_progress: { label: "In Progress", description: "Training is underway" },
+  completed: { label: "Completed", description: "Training completed" },
+  cancelled: { label: "Cancelled", description: "Engagement cancelled" },
+};
+
+const costCategories = [
+  { value: "training", label: "Training Fees" },
+  { value: "materials", label: "Materials & Supplies" },
+  { value: "travel", label: "Travel & Lodging" },
+  { value: "venue", label: "Venue Rental" },
+  { value: "technology", label: "Technology & Equipment" },
+  { value: "other", label: "Other" },
+];
+
+function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .map(n => n[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+function formatDate(date: Date | string | null | undefined): string {
+  if (!date) return 'TBD';
+  const d = new Date(date);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatDateTime(date: Date | string | null | undefined): string {
+  if (!date) return '';
+  const d = new Date(date);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 export default function RequestDetail() {
   const { toast } = useToast();
   const [, params] = useRoute("/requests/:id");
   const requestId = params?.id;
   const [addDocDialogOpen, setAddDocDialogOpen] = useState(false);
   const [newDoc, setNewDoc] = useState({ type: "proposal", title: "", url: "", status: "draft" });
+  const [addCommDialogOpen, setAddCommDialogOpen] = useState(false);
+  const [newComm, setNewComm] = useState({ type: "note", subject: "", body: "", senderName: "" });
+  const [addCostDialogOpen, setAddCostDialogOpen] = useState(false);
+  const [newCost, setNewCost] = useState({ description: "", category: "training", amount: "", quantity: "1", notes: "" });
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+  const [selectedStatus, setSelectedStatus] = useState("");
+
+  const { data: engagement, isLoading } = useQuery<EngagementWithRelations>({
+    queryKey: ['/api/engagements', requestId],
+    enabled: !!requestId,
+  });
+
+  const { data: communications = [] } = useQuery<Communication[]>({
+    queryKey: ['/api/engagements', requestId, 'communications'],
+    enabled: !!requestId,
+  });
+
+  const { data: costs = [] } = useQuery<EngagementCost[]>({
+    queryKey: ['/api/engagements', requestId, 'costs'],
+    enabled: !!requestId,
+  });
+
+  const updateEngagementMutation = useMutation({
+    mutationFn: async (data: Partial<Engagement>) => {
+      return apiRequest('PUT', `/api/engagements/${requestId}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId] });
+      toast({ title: "Engagement Updated", description: "Changes saved successfully." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update engagement.", variant: "destructive" });
+    },
+  });
+
+  const createCommunicationMutation = useMutation({
+    mutationFn: async (data: typeof newComm) => {
+      return apiRequest('POST', `/api/engagements/${requestId}/communications`, {
+        clientId: engagement?.clientId,
+        type: data.type,
+        subject: data.subject,
+        body: data.body,
+        senderName: data.senderName,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'communications'] });
+      setAddCommDialogOpen(false);
+      setNewComm({ type: "note", subject: "", body: "", senderName: "" });
+      toast({ title: "Communication Added", description: "Communication has been logged." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add communication.", variant: "destructive" });
+    },
+  });
+
+  const createCostMutation = useMutation({
+    mutationFn: async (data: typeof newCost) => {
+      return apiRequest('POST', `/api/engagements/${requestId}/costs`, {
+        description: data.description,
+        category: data.category,
+        amount: parseFloat(data.amount),
+        quantity: parseInt(data.quantity),
+        notes: data.notes,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'costs'] });
+      setAddCostDialogOpen(false);
+      setNewCost({ description: "", category: "training", amount: "", quantity: "1", notes: "" });
+      toast({ title: "Cost Added", description: "Cost has been added to the engagement." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add cost.", variant: "destructive" });
+    },
+  });
+
+  const deleteCostMutation = useMutation({
+    mutationFn: async (costId: string) => {
+      return apiRequest('DELETE', `/api/costs/${costId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'costs'] });
+      toast({ title: "Cost Deleted", description: "Cost has been removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete cost.", variant: "destructive" });
+    },
+  });
 
   const handleAddDocument = () => {
     console.log("Add document:", newDoc);
@@ -197,7 +234,19 @@ export default function RequestDetail() {
     setNewDoc({ type: "proposal", title: "", url: "", status: "draft" });
   };
 
-  const getDueDateStatus = (dueDate: string) => {
+  const handleStatusChange = () => {
+    if (selectedStatus) {
+      updateEngagementMutation.mutate({ status: selectedStatus });
+      setStatusDialogOpen(false);
+    }
+  };
+
+  const handleCustomizationToggle = (checked: boolean) => {
+    updateEngagementMutation.mutate({ isCustomized: checked });
+  };
+
+  const getDueDateStatus = (dueDate: string | Date | null | undefined) => {
+    if (!dueDate) return { status: "not set", icon: Clock, color: "text-muted-foreground" };
     const due = new Date(dueDate);
     const now = new Date();
     const diffDays = Math.ceil((due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
@@ -206,6 +255,33 @@ export default function RequestDetail() {
     if (diffDays <= 3) return { status: "due soon", icon: Clock, color: "text-yellow-500" };
     return { status: "on track", icon: CheckCircle2, color: "text-green-500" };
   };
+
+  const totalCosts = costs.reduce((sum, cost) => {
+    return sum + (parseFloat(cost.amount?.toString() || "0") * (cost.quantity || 1));
+  }, 0);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-12 w-96" />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <Skeleton className="h-96" />
+          <Skeleton className="h-96 lg:col-span-2" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!engagement) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-muted-foreground">Engagement not found</p>
+        <Button asChild className="mt-4">
+          <Link href="/requests">Back to Requests</Link>
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -216,12 +292,54 @@ export default function RequestDetail() {
           </Link>
         </Button>
         <div className="flex-1">
-          <div className="flex items-center gap-3">
-            <span className="font-mono text-sm text-muted-foreground">{requestId}</span>
-            <StatusBadge status={mockEngagement.status as any} />
-            <Badge variant="outline">{mockEngagement.stage}</Badge>
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="font-mono text-sm text-muted-foreground" data-testid="text-request-number">{engagement.requestNumber}</span>
+            <Dialog open={statusDialogOpen} onOpenChange={setStatusDialogOpen}>
+              <DialogTrigger asChild>
+                <button className="hover-elevate rounded-md">
+                  <StatusBadge status={engagement.status as any} />
+                </button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Update Status</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label>Select New Status</Label>
+                    <Select value={selectedStatus || engagement.status} onValueChange={setSelectedStatus}>
+                      <SelectTrigger data-testid="select-status">
+                        <SelectValue placeholder="Select status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(engagementStatusLabels).map(([key, config]) => (
+                          <SelectItem key={key} value={key}>
+                            <div className="flex flex-col">
+                              <span>{config.label}</span>
+                              <span className="text-xs text-muted-foreground">{config.description}</span>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setStatusDialogOpen(false)}>Cancel</Button>
+                  <Button onClick={handleStatusChange} disabled={updateEngagementMutation.isPending}>
+                    Update Status
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            {engagement.isCustomized && (
+              <Badge variant="secondary" className="gap-1">
+                <Sparkles className="h-3 w-3" />
+                Customized
+              </Badge>
+            )}
           </div>
-          <h1 className="text-2xl font-semibold mt-1">{mockEngagement.title}</h1>
+          <h1 className="text-2xl font-semibold mt-1" data-testid="text-engagement-title">{engagement.title}</h1>
         </div>
         <Button variant="outline" data-testid="button-edit-engagement">
           <Edit className="h-4 w-4 mr-2" />
@@ -237,31 +355,35 @@ export default function RequestDetail() {
           <CardContent className="space-y-4">
             <div>
               <p className="text-sm text-muted-foreground">Client</p>
-              <Link href={`/clients/${mockEngagement.client.id}`}>
-                <div className="flex items-center gap-2 mt-1 hover:underline cursor-pointer">
-                  <Building2 className="h-4 w-4 text-muted-foreground" />
-                  <span className="font-medium">{mockEngagement.client.name}</span>
-                </div>
-              </Link>
+              {engagement.client ? (
+                <Link href={`/clients/${engagement.client.id}`}>
+                  <div className="flex items-center gap-2 mt-1 hover:underline cursor-pointer">
+                    <Building2 className="h-4 w-4 text-muted-foreground" />
+                    <span className="font-medium" data-testid="text-client-name">{engagement.client.name}</span>
+                  </div>
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">No client assigned</span>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-sm text-muted-foreground">Delivery Mode</p>
                 <div className="flex items-center gap-1 mt-1">
-                  {mockEngagement.deliveryMode === "Virtual" ? (
+                  {engagement.deliveryMode === "virtual" ? (
                     <Video className="h-4 w-4 text-muted-foreground" />
                   ) : (
                     <MapPin className="h-4 w-4 text-muted-foreground" />
                   )}
-                  <span>{mockEngagement.deliveryMode}</span>
+                  <span className="capitalize">{engagement.deliveryMode}</span>
                 </div>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Participants</p>
                 <div className="flex items-center gap-1 mt-1">
                   <Users className="h-4 w-4 text-muted-foreground" />
-                  <span>{mockEngagement.participantCount}</span>
+                  <span>{engagement.participantCount || 'TBD'}</span>
                 </div>
               </div>
             </div>
@@ -271,46 +393,59 @@ export default function RequestDetail() {
                 <p className="text-sm text-muted-foreground">Start Date</p>
                 <div className="flex items-center gap-1 mt-1">
                   <Calendar className="h-4 w-4 text-muted-foreground" />
-                  <span>{mockEngagement.preferredStartDate}</span>
+                  <span>{formatDate(engagement.preferredStartDate)}</span>
                 </div>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Duration</p>
                 <div className="flex items-center gap-1 mt-1">
                   <Clock className="h-4 w-4 text-muted-foreground" />
-                  <span>{mockEngagement.duration}</span>
+                  <span>{engagement.duration || 'TBD'}</span>
                 </div>
               </div>
             </div>
 
             <div>
               <p className="text-sm text-muted-foreground">Manager</p>
-              <div className="flex items-center gap-2 mt-1">
-                <Avatar className="h-6 w-6">
-                  <AvatarFallback className="text-xs">
-                    {mockEngagement.manager.initials}
-                  </AvatarFallback>
-                </Avatar>
-                <span>{mockEngagement.manager.name}</span>
-              </div>
+              {engagement.manager ? (
+                <div className="flex items-center gap-2 mt-1">
+                  <Avatar className="h-6 w-6">
+                    <AvatarFallback className="text-xs">
+                      {getInitials(engagement.manager.name)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span>{engagement.manager.name}</span>
+                </div>
+              ) : (
+                <span className="text-muted-foreground mt-1">Unassigned</span>
+              )}
             </div>
 
-            <div>
-              <p className="text-sm text-muted-foreground">Trainer</p>
-              <div className="flex items-center gap-2 mt-1">
-                <Avatar className="h-6 w-6">
-                  <AvatarFallback className="text-xs">
-                    {mockEngagement.trainer.initials}
-                  </AvatarFallback>
-                </Avatar>
-                <span>{mockEngagement.trainer.name}</span>
+            <div className="border-t pt-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium">Content Customization</p>
+                  <p className="text-xs text-muted-foreground">Mark if content is customized</p>
+                </div>
+                <Switch
+                  checked={engagement.isCustomized || false}
+                  onCheckedChange={handleCustomizationToggle}
+                  disabled={updateEngagementMutation.isPending}
+                  data-testid="switch-customization"
+                />
               </div>
+              {engagement.isCustomized && engagement.customizationNotes && (
+                <div className="mt-2 p-2 bg-muted rounded-md">
+                  <p className="text-xs text-muted-foreground">Customization Notes:</p>
+                  <p className="text-sm">{engagement.customizationNotes}</p>
+                </div>
+              )}
             </div>
 
-            {mockEngagement.objectives && (
+            {engagement.objectives && (
               <div>
                 <p className="text-sm text-muted-foreground">Objectives</p>
-                <p className="text-sm mt-1">{mockEngagement.objectives}</p>
+                <p className="text-sm mt-1">{engagement.objectives}</p>
               </div>
             )}
           </CardContent>
@@ -318,23 +453,29 @@ export default function RequestDetail() {
 
         <div className="lg:col-span-2 space-y-6">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle className="text-lg">Key Dates & Deliverables</CardTitle>
+              <Button variant="outline" size="sm" data-testid="button-edit-dates">
+                <Edit className="h-4 w-4 mr-1" />
+                Edit Dates
+              </Button>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
-                  { label: "Proposal Due", date: mockEngagement.proposalDueDate },
-                  { label: "SOW Due", date: mockEngagement.sowDueDate },
-                  { label: "Outline Due", date: mockEngagement.outlineDueDate },
-                  { label: "Materials Due", date: mockEngagement.materialsDueDate },
+                  { label: "Scoping Call", date: engagement.scopingCallDate },
+                  { label: "Proposal Due", date: engagement.proposalDueDate },
+                  { label: "SOW Due", date: engagement.sowDueDate },
+                  { label: "Outline Due", date: engagement.outlineDueDate },
+                  { label: "Materials Due", date: engagement.materialsDueDate },
+                  { label: "Run of Show Due", date: engagement.runOfShowDueDate },
                 ].map((item) => {
                   const dateStatus = getDueDateStatus(item.date);
                   const StatusIcon = dateStatus.icon;
                   return (
                     <div key={item.label} className="p-3 border rounded-md">
                       <p className="text-xs text-muted-foreground">{item.label}</p>
-                      <p className="font-medium mt-1">{item.date}</p>
+                      <p className="font-medium mt-1">{formatDate(item.date)}</p>
                       <div className={`flex items-center gap-1 mt-1 text-xs ${dateStatus.color}`}>
                         <StatusIcon className="h-3 w-3" />
                         <span className="capitalize">{dateStatus.status}</span>
@@ -355,6 +496,17 @@ export default function RequestDetail() {
               <TabsTrigger value="schedule" data-testid="tab-schedule">
                 <Calendar className="h-4 w-4 mr-2" />
                 Schedule
+              </TabsTrigger>
+              <TabsTrigger value="communications" data-testid="tab-communications">
+                <MessageSquare className="h-4 w-4 mr-2" />
+                Communications
+                {communications.length > 0 && (
+                  <Badge variant="secondary" className="ml-2 text-xs">{communications.length}</Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="invoicing" data-testid="tab-invoicing">
+                <DollarSign className="h-4 w-4 mr-2" />
+                Invoicing
               </TabsTrigger>
               <TabsTrigger value="materials" data-testid="tab-materials">
                 <CheckCircle2 className="h-4 w-4 mr-2" />
@@ -443,67 +595,9 @@ export default function RequestDetail() {
                   </Dialog>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Document</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Version</TableHead>
-                        <TableHead>Updated</TableHead>
-                        <TableHead className="w-[80px]">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {mockDocuments.map((doc) => {
-                        const status = statusLabels[doc.status];
-                        return (
-                          <TableRow key={doc.id}>
-                            <TableCell className="font-medium">{doc.title}</TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {documentTypeLabels[doc.type]}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={status.variant}>{status.label}</Badge>
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {doc.version}
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {doc.updatedAt}
-                            </TableCell>
-                            <TableCell>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon">
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem>
-                                    <Eye className="h-4 w-4 mr-2" />
-                                    View
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem>
-                                    <Download className="h-4 w-4 mr-2" />
-                                    Download
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem>
-                                    <ExternalLink className="h-4 w-4 mr-2" />
-                                    Open Link
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem>
-                                    <Edit className="h-4 w-4 mr-2" />
-                                    Edit
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
+                  <p className="text-sm text-muted-foreground text-center py-8">
+                    No documents yet. Add your first document.
+                  </p>
                 </CardContent>
               </Card>
             </TabsContent>
@@ -518,48 +612,255 @@ export default function RequestDetail() {
                   </Button>
                 </CardHeader>
                 <CardContent>
-                  {mockScheduledEvents.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-8">
+                    No sessions scheduled yet
+                  </p>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="communications" className="mt-4">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                  <CardTitle className="text-base">Communication Log</CardTitle>
+                  <Dialog open={addCommDialogOpen} onOpenChange={setAddCommDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button size="sm" data-testid="button-add-communication">
+                        <Plus className="h-4 w-4 mr-1" />
+                        Log Communication
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Log Communication</DialogTitle>
+                      </DialogHeader>
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <Label>Type</Label>
+                          <Select
+                            value={newComm.type}
+                            onValueChange={(value) => setNewComm({ ...newComm, type: value })}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select type" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="email">Email</SelectItem>
+                              <SelectItem value="call">Phone Call</SelectItem>
+                              <SelectItem value="note">Note</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>From</Label>
+                          <Input
+                            placeholder="Your name"
+                            value={newComm.senderName}
+                            onChange={(e) => setNewComm({ ...newComm, senderName: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Subject</Label>
+                          <Input
+                            placeholder="Communication subject"
+                            value={newComm.subject}
+                            onChange={(e) => setNewComm({ ...newComm, subject: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Details</Label>
+                          <Textarea
+                            placeholder="Communication details..."
+                            rows={4}
+                            value={newComm.body}
+                            onChange={(e) => setNewComm({ ...newComm, body: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button variant="outline" onClick={() => setAddCommDialogOpen(false)}>Cancel</Button>
+                        <Button 
+                          onClick={() => createCommunicationMutation.mutate(newComm)}
+                          disabled={createCommunicationMutation.isPending || !newComm.body}
+                        >
+                          Log Communication
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+                </CardHeader>
+                <CardContent>
+                  {communications.length === 0 ? (
                     <p className="text-sm text-muted-foreground text-center py-8">
-                      No sessions scheduled yet
+                      No communications logged yet
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      {communications.map((comm) => (
+                        <div key={comm.id} className="border rounded-md p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              {comm.type === 'email' && <Mail className="h-4 w-4 text-muted-foreground" />}
+                              {comm.type === 'call' && <Phone className="h-4 w-4 text-muted-foreground" />}
+                              {comm.type === 'note' && <MessageSquare className="h-4 w-4 text-muted-foreground" />}
+                              <span className="font-medium">{comm.subject || 'No subject'}</span>
+                            </div>
+                            <span className="text-xs text-muted-foreground">
+                              {formatDateTime(comm.timestamp)}
+                            </span>
+                          </div>
+                          {comm.senderName && (
+                            <p className="text-sm text-muted-foreground mt-1">From: {comm.senderName}</p>
+                          )}
+                          <p className="text-sm mt-2 whitespace-pre-wrap">{comm.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="invoicing" className="mt-4">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                  <div>
+                    <CardTitle className="text-base">Engagement Costs</CardTitle>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Total: ${totalCosts.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    </p>
+                  </div>
+                  <Dialog open={addCostDialogOpen} onOpenChange={setAddCostDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button size="sm" data-testid="button-add-cost">
+                        <Plus className="h-4 w-4 mr-1" />
+                        Add Cost
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Add Cost</DialogTitle>
+                      </DialogHeader>
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <Label>Description</Label>
+                          <Input
+                            placeholder="Cost description"
+                            value={newCost.description}
+                            onChange={(e) => setNewCost({ ...newCost, description: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Category</Label>
+                          <Select
+                            value={newCost.category}
+                            onValueChange={(value) => setNewCost({ ...newCost, category: value })}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select category" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {costCategories.map((cat) => (
+                                <SelectItem key={cat.value} value={cat.value}>
+                                  {cat.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label>Amount ($)</Label>
+                            <Input
+                              type="number"
+                              step="0.01"
+                              placeholder="0.00"
+                              value={newCost.amount}
+                              onChange={(e) => setNewCost({ ...newCost, amount: e.target.value })}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Quantity</Label>
+                            <Input
+                              type="number"
+                              min="1"
+                              value={newCost.quantity}
+                              onChange={(e) => setNewCost({ ...newCost, quantity: e.target.value })}
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Notes (Optional)</Label>
+                          <Textarea
+                            placeholder="Additional notes..."
+                            value={newCost.notes}
+                            onChange={(e) => setNewCost({ ...newCost, notes: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button variant="outline" onClick={() => setAddCostDialogOpen(false)}>Cancel</Button>
+                        <Button 
+                          onClick={() => createCostMutation.mutate(newCost)}
+                          disabled={createCostMutation.isPending || !newCost.description || !newCost.amount}
+                        >
+                          Add Cost
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+                </CardHeader>
+                <CardContent>
+                  {costs.length === 0 ? (
+                    <p className="text-sm text-muted-foreground text-center py-8">
+                      No costs added yet
                     </p>
                   ) : (
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Session</TableHead>
-                          <TableHead>Date</TableHead>
-                          <TableHead>Time</TableHead>
-                          <TableHead>Mode</TableHead>
-                          <TableHead>Instructor</TableHead>
-                          <TableHead>Status</TableHead>
+                          <TableHead>Description</TableHead>
+                          <TableHead>Category</TableHead>
+                          <TableHead className="text-right">Amount</TableHead>
+                          <TableHead className="text-right">Qty</TableHead>
+                          <TableHead className="text-right">Total</TableHead>
+                          <TableHead className="w-[50px]"></TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {mockScheduledEvents.map((event) => (
-                          <TableRow key={event.id}>
-                            <TableCell className="font-medium">{event.title}</TableCell>
-                            <TableCell>{event.date}</TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {event.startTime} - {event.endTime}
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex items-center gap-1">
-                                {event.mode === "Virtual" ? (
-                                  <Video className="h-4 w-4 text-muted-foreground" />
-                                ) : (
-                                  <MapPin className="h-4 w-4 text-muted-foreground" />
-                                )}
-                                <span>{event.mode}</span>
-                              </div>
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {event.instructor}
-                            </TableCell>
-                            <TableCell>
-                              <StatusBadge status={event.status as any} />
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                        {costs.map((cost) => {
+                          const amount = parseFloat(cost.amount?.toString() || "0");
+                          const qty = cost.quantity || 1;
+                          const total = amount * qty;
+                          const categoryLabel = costCategories.find(c => c.value === cost.category)?.label || cost.category;
+                          
+                          return (
+                            <TableRow key={cost.id}>
+                              <TableCell>
+                                <div>
+                                  <span className="font-medium">{cost.description}</span>
+                                  {cost.notes && (
+                                    <p className="text-xs text-muted-foreground">{cost.notes}</p>
+                                  )}
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-muted-foreground">{categoryLabel}</TableCell>
+                              <TableCell className="text-right">${amount.toFixed(2)}</TableCell>
+                              <TableCell className="text-right">{qty}</TableCell>
+                              <TableCell className="text-right font-medium">${total.toFixed(2)}</TableCell>
+                              <TableCell>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => deleteCostMutation.mutate(cost.id)}
+                                  disabled={deleteCostMutation.isPending}
+                                >
+                                  <Trash2 className="h-4 w-4 text-muted-foreground" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
                       </TableBody>
                     </Table>
                   )}
@@ -569,7 +870,7 @@ export default function RequestDetail() {
 
             <TabsContent value="materials" className="mt-4">
               <MaterialsChecklist
-                items={mockMaterialsItems}
+                items={[]}
                 onAddItem={(item) => console.log("Add item:", item)}
                 onUpdateStatus={(id, status) => console.log("Update:", id, status)}
                 onDeleteItem={(id) => console.log("Delete:", id)}

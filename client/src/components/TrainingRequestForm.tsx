@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -12,6 +15,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Client, InsertEngagement } from "@shared/schema";
 
 interface TrainingRequestFormProps {
   onSubmit?: (data: TrainingRequestData) => void;
@@ -20,38 +25,76 @@ interface TrainingRequestFormProps {
 
 interface TrainingRequestData {
   title: string;
-  client: string;
-  contactName: string;
-  contactEmail: string;
+  clientId: string;
   deliveryMode: string;
+  status: string;
   preferredStartDate: string;
   preferredEndDate: string;
   duration: string;
   participantCount: string;
   objectives: string;
   notes: string;
+  isCustomized: boolean;
+  customizationNotes: string;
 }
+
+const statusOptions = [
+  { value: "inquiry", label: "Inquiry", description: "From time of request to scoping call" },
+  { value: "processing", label: "Processing", description: "Proposal, SOW, Draft run of show" },
+  { value: "tentative", label: "Tentative", description: "Dates held for the engagement" },
+  { value: "scheduled", label: "Scheduled", description: "Confirmed date on calendar" },
+];
 
 export function TrainingRequestForm({ onSubmit, onCancel }: TrainingRequestFormProps) {
   const { toast } = useToast();
   const [formData, setFormData] = useState<TrainingRequestData>({
     title: "",
-    client: "",
-    contactName: "",
-    contactEmail: "",
+    clientId: "",
     deliveryMode: "",
+    status: "inquiry",
     preferredStartDate: "",
     preferredEndDate: "",
     duration: "",
     participantCount: "",
     objectives: "",
     notes: "",
+    isCustomized: false,
+    customizationNotes: "",
+  });
+
+  const { data: clients = [], isLoading: clientsLoading } = useQuery<Client[]>({
+    queryKey: ['/api/clients'],
+  });
+
+  const activeClients = clients.filter(c => c.status === 'active');
+
+  const createEngagementMutation = useMutation({
+    mutationFn: async (data: Partial<InsertEngagement>) => {
+      const res = await apiRequest('POST', '/api/engagements', data);
+      return res.json();
+    },
+    onSuccess: (engagement) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements'] });
+      toast({
+        title: "Request Created",
+        description: `Training request ${engagement.requestNumber} has been created successfully.`,
+      });
+      onSubmit?.(formData);
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to create training request. Please try again.",
+        variant: "destructive",
+      });
+      console.error("Create engagement error:", error);
+    },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!formData.title || !formData.client || !formData.deliveryMode) {
+    if (!formData.title || !formData.clientId || !formData.deliveryMode) {
       toast({
         title: "Validation Error",
         description: "Please fill in all required fields.",
@@ -60,14 +103,25 @@ export function TrainingRequestForm({ onSubmit, onCancel }: TrainingRequestFormP
       return;
     }
 
-    onSubmit?.(formData);
-    toast({
-      title: "Request Created",
-      description: "Training request has been submitted successfully.",
-    });
+    const engagementData: Partial<InsertEngagement> = {
+      title: formData.title,
+      clientId: formData.clientId,
+      deliveryMode: formData.deliveryMode,
+      status: formData.status,
+      preferredStartDate: formData.preferredStartDate ? new Date(formData.preferredStartDate) : undefined,
+      preferredEndDate: formData.preferredEndDate ? new Date(formData.preferredEndDate) : undefined,
+      duration: formData.duration,
+      participantCount: formData.participantCount ? parseInt(formData.participantCount) : undefined,
+      objectives: formData.objectives,
+      notes: formData.notes,
+      isCustomized: formData.isCustomized,
+      customizationNotes: formData.customizationNotes,
+    };
+
+    createEngagementMutation.mutate(engagementData);
   };
 
-  const updateField = (field: keyof TrainingRequestData, value: string) => {
+  const updateField = (field: keyof TrainingRequestData, value: string | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -96,36 +150,53 @@ export function TrainingRequestForm({ onSubmit, onCancel }: TrainingRequestFormP
               <Label htmlFor="client">
                 Client / Organization <span className="text-destructive">*</span>
               </Label>
-              <Input
-                id="client"
-                placeholder="e.g., Acme Corporation"
-                value={formData.client}
-                onChange={(e) => updateField("client", e.target.value)}
-                data-testid="input-request-client"
-              />
+              {clientsLoading ? (
+                <Skeleton className="h-10 w-full" />
+              ) : (
+                <Select
+                  value={formData.clientId}
+                  onValueChange={(value) => updateField("clientId", value)}
+                >
+                  <SelectTrigger data-testid="select-client">
+                    <SelectValue placeholder="Select a client" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activeClients.length === 0 ? (
+                      <SelectItem value="" disabled>No active clients</SelectItem>
+                    ) : (
+                      activeClients.map((client) => (
+                        <SelectItem key={client.id} value={client.id}>
+                          {client.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="contactName">Contact Name</Label>
-              <Input
-                id="contactName"
-                placeholder="Primary contact person"
-                value={formData.contactName}
-                onChange={(e) => updateField("contactName", e.target.value)}
-                data-testid="input-contact-name"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="contactEmail">Contact Email</Label>
-              <Input
-                id="contactEmail"
-                type="email"
-                placeholder="contact@example.com"
-                value={formData.contactEmail}
-                onChange={(e) => updateField("contactEmail", e.target.value)}
-                data-testid="input-contact-email"
-              />
+              <Label htmlFor="status">
+                Status
+              </Label>
+              <Select
+                value={formData.status}
+                onValueChange={(value) => updateField("status", value)}
+              >
+                <SelectTrigger data-testid="select-status">
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  {statusOptions.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      <div className="flex flex-col">
+                        <span>{opt.label}</span>
+                        <span className="text-xs text-muted-foreground">{opt.description}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-2">
@@ -167,6 +238,18 @@ export function TrainingRequestForm({ onSubmit, onCancel }: TrainingRequestFormP
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="participantCount">Expected Participants</Label>
+              <Input
+                id="participantCount"
+                type="number"
+                placeholder="e.g., 24"
+                value={formData.participantCount}
+                onChange={(e) => updateField("participantCount", e.target.value)}
+                data-testid="input-participant-count"
+              />
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="preferredStartDate">Preferred Start Date</Label>
               <Input
                 id="preferredStartDate"
@@ -185,18 +268,6 @@ export function TrainingRequestForm({ onSubmit, onCancel }: TrainingRequestFormP
                 value={formData.preferredEndDate}
                 onChange={(e) => updateField("preferredEndDate", e.target.value)}
                 data-testid="input-end-date"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="participantCount">Expected Participants</Label>
-              <Input
-                id="participantCount"
-                type="number"
-                placeholder="e.g., 24"
-                value={formData.participantCount}
-                onChange={(e) => updateField("participantCount", e.target.value)}
-                data-testid="input-participant-count"
               />
             </div>
           </div>
@@ -225,12 +296,46 @@ export function TrainingRequestForm({ onSubmit, onCancel }: TrainingRequestFormP
             />
           </div>
 
+          <div className="border rounded-md p-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-base">Content Customization</Label>
+                <p className="text-sm text-muted-foreground">
+                  Does this training require customized content?
+                </p>
+              </div>
+              <Switch
+                checked={formData.isCustomized}
+                onCheckedChange={(checked) => updateField("isCustomized", checked)}
+                data-testid="switch-customization"
+              />
+            </div>
+            
+            {formData.isCustomized && (
+              <div className="space-y-2">
+                <Label htmlFor="customizationNotes">Customization Details</Label>
+                <Textarea
+                  id="customizationNotes"
+                  placeholder="Describe the customization requirements..."
+                  rows={3}
+                  value={formData.customizationNotes}
+                  onChange={(e) => updateField("customizationNotes", e.target.value)}
+                  data-testid="input-customization-notes"
+                />
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center justify-end gap-3">
             <Button type="button" variant="outline" onClick={onCancel}>
               Cancel
             </Button>
-            <Button type="submit" data-testid="button-submit-request">
-              Create Request
+            <Button 
+              type="submit" 
+              disabled={createEngagementMutation.isPending}
+              data-testid="button-submit-request"
+            >
+              {createEngagementMutation.isPending ? "Creating..." : "Create Request"}
             </Button>
           </div>
         </form>

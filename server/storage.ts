@@ -1,10 +1,14 @@
 import { db } from "./db";
-import { eq, desc, like, or, sql, and } from "drizzle-orm";
+import { eq, desc, like, or, sql, and, gte, lte } from "drizzle-orm";
 import {
   users,
   clients,
   engagements,
   scheduledEvents,
+  communications,
+  clientDocuments,
+  trainerAvailability,
+  engagementCosts,
   type User,
   type InsertUser,
   type Client,
@@ -13,17 +17,33 @@ import {
   type InsertEngagement,
   type ScheduledEvent,
   type InsertScheduledEvent,
+  type Communication,
+  type InsertCommunication,
+  type ClientDocument,
+  type InsertClientDocument,
+  type TrainerAvailability,
+  type InsertTrainerAvailability,
+  type EngagementCost,
+  type InsertEngagementCost,
 } from "@shared/schema";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  getUsers(): Promise<User[]>;
+  getTrainers(): Promise<User[]>;
 
   getClients(): Promise<Client[]>;
+  getActiveClients(): Promise<Client[]>;
   getClient(id: string): Promise<Client | undefined>;
   createClient(client: InsertClient): Promise<Client>;
   updateClient(id: string, client: Partial<InsertClient>): Promise<Client | undefined>;
+
+  getClientDocuments(clientId: string): Promise<ClientDocument[]>;
+  createClientDocument(doc: InsertClientDocument): Promise<ClientDocument>;
+  updateClientDocument(id: string, doc: Partial<InsertClientDocument>): Promise<ClientDocument | undefined>;
+  deleteClientDocument(id: string): Promise<boolean>;
 
   getEngagements(filters?: { status?: string; search?: string }): Promise<(Engagement & { client?: Client; manager?: User })[]>;
   getEngagement(id: string): Promise<(Engagement & { client?: Client; manager?: User }) | undefined>;
@@ -33,9 +53,23 @@ export interface IStorage {
   deleteEngagement(id: string): Promise<boolean>;
   generateRequestNumber(): Promise<string>;
 
+  getCommunicationsByEngagement(engagementId: string): Promise<Communication[]>;
+  createCommunication(comm: InsertCommunication): Promise<Communication>;
+
+  getEngagementCosts(engagementId: string): Promise<EngagementCost[]>;
+  createEngagementCost(cost: InsertEngagementCost): Promise<EngagementCost>;
+  updateEngagementCost(id: string, cost: Partial<InsertEngagementCost>): Promise<EngagementCost | undefined>;
+  deleteEngagementCost(id: string): Promise<boolean>;
+
   getScheduledEvents(): Promise<ScheduledEvent[]>;
   getScheduledEventsByEngagement(engagementId: string): Promise<ScheduledEvent[]>;
+  getScheduledEventsByTrainer(trainerId: string): Promise<ScheduledEvent[]>;
   createScheduledEvent(event: InsertScheduledEvent): Promise<ScheduledEvent>;
+
+  getTrainerAvailability(trainerId: string): Promise<TrainerAvailability[]>;
+  getTrainerAvailabilityInRange(trainerId: string, startDate: Date, endDate: Date): Promise<TrainerAvailability[]>;
+  createTrainerAvailability(availability: InsertTrainerAvailability): Promise<TrainerAvailability>;
+  deleteTrainerAvailability(id: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -202,6 +236,125 @@ export class DatabaseStorage implements IStorage {
   async createScheduledEvent(insertEvent: InsertScheduledEvent): Promise<ScheduledEvent> {
     const [event] = await db.insert(scheduledEvents).values(insertEvent).returning();
     return event;
+  }
+
+  async getUsers(): Promise<User[]> {
+    return db.select().from(users).orderBy(users.name);
+  }
+
+  async getTrainers(): Promise<User[]> {
+    return db.select().from(users).where(eq(users.role, 'trainer')).orderBy(users.name);
+  }
+
+  async getActiveClients(): Promise<Client[]> {
+    return db.select().from(clients).where(eq(clients.status, 'active')).orderBy(clients.name);
+  }
+
+  async getClientDocuments(clientId: string): Promise<ClientDocument[]> {
+    return db
+      .select()
+      .from(clientDocuments)
+      .where(eq(clientDocuments.clientId, clientId))
+      .orderBy(desc(clientDocuments.createdAt));
+  }
+
+  async createClientDocument(doc: InsertClientDocument): Promise<ClientDocument> {
+    const [document] = await db.insert(clientDocuments).values(doc).returning();
+    return document;
+  }
+
+  async updateClientDocument(id: string, updateData: Partial<InsertClientDocument>): Promise<ClientDocument | undefined> {
+    const [document] = await db
+      .update(clientDocuments)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(clientDocuments.id, id))
+      .returning();
+    return document;
+  }
+
+  async deleteClientDocument(id: string): Promise<boolean> {
+    const result = await db.delete(clientDocuments).where(eq(clientDocuments.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getCommunicationsByEngagement(engagementId: string): Promise<Communication[]> {
+    return db
+      .select()
+      .from(communications)
+      .where(eq(communications.engagementId, engagementId))
+      .orderBy(desc(communications.timestamp));
+  }
+
+  async createCommunication(comm: InsertCommunication): Promise<Communication> {
+    const [communication] = await db.insert(communications).values(comm).returning();
+    return communication;
+  }
+
+  async getEngagementCosts(engagementId: string): Promise<EngagementCost[]> {
+    return db
+      .select()
+      .from(engagementCosts)
+      .where(eq(engagementCosts.engagementId, engagementId))
+      .orderBy(desc(engagementCosts.createdAt));
+  }
+
+  async createEngagementCost(cost: InsertEngagementCost): Promise<EngagementCost> {
+    const [engagementCost] = await db.insert(engagementCosts).values(cost).returning();
+    return engagementCost;
+  }
+
+  async updateEngagementCost(id: string, updateData: Partial<InsertEngagementCost>): Promise<EngagementCost | undefined> {
+    const [cost] = await db
+      .update(engagementCosts)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(engagementCosts.id, id))
+      .returning();
+    return cost;
+  }
+
+  async deleteEngagementCost(id: string): Promise<boolean> {
+    const result = await db.delete(engagementCosts).where(eq(engagementCosts.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getScheduledEventsByTrainer(trainerId: string): Promise<ScheduledEvent[]> {
+    return db
+      .select()
+      .from(scheduledEvents)
+      .where(eq(scheduledEvents.instructorId, trainerId))
+      .orderBy(scheduledEvents.date);
+  }
+
+  async getTrainerAvailability(trainerId: string): Promise<TrainerAvailability[]> {
+    return db
+      .select()
+      .from(trainerAvailability)
+      .where(eq(trainerAvailability.trainerId, trainerId))
+      .orderBy(trainerAvailability.startDate);
+  }
+
+  async getTrainerAvailabilityInRange(trainerId: string, startDate: Date, endDate: Date): Promise<TrainerAvailability[]> {
+    return db
+      .select()
+      .from(trainerAvailability)
+      .where(
+        and(
+          eq(trainerAvailability.trainerId, trainerId),
+          gte(trainerAvailability.startDate, startDate),
+          lte(trainerAvailability.endDate, endDate)
+        )
+      )
+      .orderBy(trainerAvailability.startDate);
+  }
+
+  async createTrainerAvailability(availability: InsertTrainerAvailability): Promise<TrainerAvailability> {
+    const [block] = await db.insert(trainerAvailability).values(availability).returning();
+    return block;
+  }
+
+  async deleteTrainerAvailability(id: string): Promise<boolean> {
+    const result = await db.delete(trainerAvailability).where(eq(trainerAvailability.id, id)).returning();
+    return result.length > 0;
   }
 }
 

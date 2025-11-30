@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Select,
   SelectContent,
@@ -12,7 +15,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Search, Copy, Check, Calendar, Clock } from "lucide-react";
+import { Search, Copy, Check, Calendar, Clock, AlertCircle, User } from "lucide-react";
+import type { User as UserType, TrainerAvailability, ScheduledEvent } from "@shared/schema";
 
 interface TimeSlot {
   date: string;
@@ -21,60 +25,150 @@ interface TimeSlot {
   trainer: string;
 }
 
-interface SlotFinderProps {
-  trainers?: { id: string; name: string }[];
-  onFindSlots?: (criteria: SlotCriteria) => TimeSlot[];
-}
-
 interface SlotCriteria {
   startDate: string;
   endDate: string;
   duration: string;
-  trainers: string[];
+  trainerId: string;
   daysOfWeek: string[];
   timePreference: string;
 }
 
 const DAYS_OF_WEEK = [
-  { id: "mon", label: "Mon" },
-  { id: "tue", label: "Tue" },
-  { id: "wed", label: "Wed" },
-  { id: "thu", label: "Thu" },
-  { id: "fri", label: "Fri" },
+  { id: "mon", label: "Mon", dayNum: 1 },
+  { id: "tue", label: "Tue", dayNum: 2 },
+  { id: "wed", label: "Wed", dayNum: 3 },
+  { id: "thu", label: "Thu", dayNum: 4 },
+  { id: "fri", label: "Fri", dayNum: 5 },
 ];
 
-export function SlotFinder({ trainers = [], onFindSlots }: SlotFinderProps) {
+export function SlotFinder() {
   const { toast } = useToast();
   const [criteria, setCriteria] = useState<SlotCriteria>({
     startDate: "",
     endDate: "",
     duration: "half-day",
-    trainers: [],
+    trainerId: "",
     daysOfWeek: ["mon", "tue", "wed", "thu", "fri"],
     timePreference: "any",
   });
   const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [copied, setCopied] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
 
-  // todo: remove mock functionality
-  const mockTrainers = trainers.length > 0 ? trainers : [
-    { id: "1", name: "John Smith" },
-    { id: "2", name: "Maria Garcia" },
-    { id: "3", name: "Sarah Chen" },
-  ];
+  const { data: trainers = [], isLoading: trainersLoading } = useQuery<UserType[]>({
+    queryKey: ['/api/trainers'],
+  });
+
+  const { data: trainerEvents = [] } = useQuery<ScheduledEvent[]>({
+    queryKey: ['/api/trainers', criteria.trainerId, 'events'],
+    enabled: !!criteria.trainerId,
+  });
+
+  const { data: trainerAvailability = [] } = useQuery<TrainerAvailability[]>({
+    queryKey: ['/api/trainers', criteria.trainerId, 'availability'],
+    enabled: !!criteria.trainerId,
+  });
+
+  const selectedTrainer = trainers.find(t => t.id === criteria.trainerId);
 
   const handleFindSlots = () => {
-    // todo: remove mock functionality
-    const mockSlots: TimeSlot[] = [
-      { date: "Dec 16, 2024", startTime: "9:00 AM", endTime: "1:00 PM", trainer: "John Smith" },
-      { date: "Dec 17, 2024", startTime: "9:00 AM", endTime: "1:00 PM", trainer: "John Smith" },
-      { date: "Dec 18, 2024", startTime: "2:00 PM", endTime: "6:00 PM", trainer: "Maria Garcia" },
-      { date: "Dec 19, 2024", startTime: "9:00 AM", endTime: "1:00 PM", trainer: "Sarah Chen" },
-      { date: "Dec 20, 2024", startTime: "9:00 AM", endTime: "1:00 PM", trainer: "John Smith" },
-    ];
+    if (!criteria.trainerId) {
+      toast({
+        title: "Trainer Required",
+        description: "Please select a specific trainer to find available slots.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!criteria.startDate || !criteria.endDate) {
+      toast({
+        title: "Date Range Required",
+        description: "Please select a start and end date.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsSearching(true);
+
+    const startDate = new Date(criteria.startDate);
+    const endDate = new Date(criteria.endDate);
+    const selectedDays = DAYS_OF_WEEK.filter(d => criteria.daysOfWeek.includes(d.id)).map(d => d.dayNum);
     
-    const result = onFindSlots?.(criteria) ?? mockSlots;
-    setSlots(result);
+    const blockedDates = new Set<string>();
+    
+    trainerEvents.forEach(event => {
+      if (event.date) {
+        const eventDate = new Date(event.date);
+        if (!isNaN(eventDate.getTime())) {
+          blockedDates.add(eventDate.toISOString().split('T')[0]);
+        }
+      }
+    });
+    
+    trainerAvailability.forEach(block => {
+      const blockStart = new Date(block.startDate);
+      const blockEnd = new Date(block.endDate);
+      let current = new Date(blockStart);
+      while (current <= blockEnd) {
+        blockedDates.add(current.toISOString().split('T')[0]);
+        current.setDate(current.getDate() + 1);
+      }
+    });
+
+    const availableSlots: TimeSlot[] = [];
+    let current = new Date(startDate);
+    
+    while (current <= endDate && availableSlots.length < 20) {
+      const dayOfWeek = current.getDay();
+      const dateStr = current.toISOString().split('T')[0];
+      
+      if (selectedDays.includes(dayOfWeek === 0 ? 7 : dayOfWeek) && !blockedDates.has(dateStr)) {
+        const formattedDate = current.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
+
+        let startTime = "9:00 AM";
+        let endTime = "1:00 PM";
+        
+        if (criteria.duration === "full-day") {
+          endTime = "5:00 PM";
+        } else if (criteria.duration === "2-hours") {
+          endTime = "11:00 AM";
+        }
+        
+        if (criteria.timePreference === "afternoon") {
+          startTime = "1:00 PM";
+          endTime = criteria.duration === "full-day" ? "9:00 PM" : "5:00 PM";
+          if (criteria.duration === "2-hours") {
+            endTime = "3:00 PM";
+          }
+        }
+        
+        availableSlots.push({
+          date: formattedDate,
+          startTime,
+          endTime,
+          trainer: selectedTrainer?.name || 'Unknown',
+        });
+      }
+      
+      current.setDate(current.getDate() + 1);
+    }
+
+    setSlots(availableSlots);
+    setIsSearching(false);
+
+    if (availableSlots.length === 0) {
+      toast({
+        title: "No Slots Available",
+        description: "No available slots found for the selected criteria.",
+      });
+    }
   };
 
   const formatSlotsForEmail = () => {
@@ -115,7 +209,67 @@ export function SlotFinder({ trainers = [], onFindSlots }: SlotFinderProps) {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
+        <Alert>
+          <User className="h-4 w-4" />
+          <AlertDescription>
+            Select a specific trainer to find their available time slots. The search will exclude
+            their booked sessions and blocked time (vacation, holidays).
+          </AlertDescription>
+        </Alert>
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="space-y-2 lg:col-span-2">
+            <Label htmlFor="trainer">
+              Trainer <span className="text-destructive">*</span>
+            </Label>
+            {trainersLoading ? (
+              <Skeleton className="h-10 w-full" />
+            ) : (
+              <Select
+                value={criteria.trainerId}
+                onValueChange={(value) => {
+                  setCriteria({ ...criteria, trainerId: value });
+                  setSlots([]);
+                }}
+              >
+                <SelectTrigger data-testid="select-slot-trainer">
+                  <SelectValue placeholder="Select a trainer" />
+                </SelectTrigger>
+                <SelectContent>
+                  {trainers.length === 0 ? (
+                    <SelectItem value="" disabled>No trainers available</SelectItem>
+                  ) : (
+                    trainers.map((trainer) => (
+                      <SelectItem key={trainer.id} value={trainer.id}>
+                        {trainer.name}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="duration">Duration</Label>
+            <Select
+              value={criteria.duration}
+              onValueChange={(value) =>
+                setCriteria({ ...criteria, duration: value })
+              }
+            >
+              <SelectTrigger data-testid="select-slot-duration">
+                <SelectValue placeholder="Select duration" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="2-hours">2 Hours</SelectItem>
+                <SelectItem value="half-day">Half Day (4 hours)</SelectItem>
+                <SelectItem value="full-day">Full Day (8 hours)</SelectItem>
+                <SelectItem value="two-days">2 Days</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <div className="space-y-2">
             <Label htmlFor="start-date">Start Date</Label>
             <Input
@@ -140,51 +294,6 @@ export function SlotFinder({ trainers = [], onFindSlots }: SlotFinderProps) {
               }
               data-testid="input-slot-end"
             />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="duration">Duration</Label>
-            <Select
-              value={criteria.duration}
-              onValueChange={(value) =>
-                setCriteria({ ...criteria, duration: value })
-              }
-            >
-              <SelectTrigger data-testid="select-slot-duration">
-                <SelectValue placeholder="Select duration" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="2-hours">2 Hours</SelectItem>
-                <SelectItem value="half-day">Half Day (4 hours)</SelectItem>
-                <SelectItem value="full-day">Full Day (8 hours)</SelectItem>
-                <SelectItem value="two-days">2 Days</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="trainer">Trainer (Optional)</Label>
-            <Select
-              value={criteria.trainers[0] || "any"}
-              onValueChange={(value) =>
-                setCriteria({
-                  ...criteria,
-                  trainers: value === "any" ? [] : [value],
-                })
-              }
-            >
-              <SelectTrigger data-testid="select-slot-trainer">
-                <SelectValue placeholder="Any trainer" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Any Trainer</SelectItem>
-                {mockTrainers.map((trainer) => (
-                  <SelectItem key={trainer.id} value={trainer.id}>
-                    {trainer.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="space-y-2">
@@ -225,9 +334,13 @@ export function SlotFinder({ trainers = [], onFindSlots }: SlotFinderProps) {
           </div>
         </div>
 
-        <Button onClick={handleFindSlots} data-testid="button-find-slots">
+        <Button 
+          onClick={handleFindSlots} 
+          disabled={isSearching || !criteria.trainerId}
+          data-testid="button-find-slots"
+        >
           <Search className="h-4 w-4 mr-2" />
-          Find Available Slots
+          {isSearching ? "Searching..." : "Find Available Slots"}
         </Button>
 
         {slots.length > 0 && (
