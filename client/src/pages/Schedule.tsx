@@ -2,7 +2,27 @@ import { useState } from "react";
 import { ScheduleCalendar } from "@/components/ScheduleCalendar";
 import { SlotFinder } from "@/components/SlotFinder";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Calendar, Search } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import {
+  Calendar,
+  Search,
+  Clock,
+  User,
+  Building2,
+  Video,
+  MapPin,
+  Monitor,
+  FileText,
+  ExternalLink,
+} from "lucide-react";
 
 // Helper to get dates relative to today
 const getRelativeDate = (daysFromNow: number) => {
@@ -81,8 +101,46 @@ const mockEvents = [
   },
 ];
 
+type ScheduleEvent = typeof mockEvents[number];
+
 export default function Schedule() {
   const [activeTab, setActiveTab] = useState("calendar");
+  const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  const handleEventClick = (id: string) => {
+    const event = mockEvents.find((e) => e.id === id);
+    if (event) {
+      setSelectedEvent(event);
+      setDialogOpen(true);
+    }
+  };
+
+  const getStatusVariant = (status: string) => {
+    switch (status) {
+      case "confirmed":
+        return "default";
+      case "tentative":
+        return "secondary";
+      case "completed":
+        return "outline";
+      default:
+        return "secondary";
+    }
+  };
+
+  const getModeIcon = (mode: string) => {
+    switch (mode) {
+      case "Virtual":
+        return <Video className="h-4 w-4" />;
+      case "On-site":
+        return <MapPin className="h-4 w-4" />;
+      case "Hybrid":
+        return <Monitor className="h-4 w-4" />;
+      default:
+        return null;
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -108,7 +166,7 @@ export default function Schedule() {
         <TabsContent value="calendar" className="mt-6">
           <ScheduleCalendar
             events={mockEvents}
-            onEventClick={(id) => console.log("Event clicked:", id)}
+            onEventClick={handleEventClick}
             onAddEvent={() => console.log("Add event")}
           />
         </TabsContent>
@@ -117,6 +175,101 @@ export default function Schedule() {
           <SlotFinder />
         </TabsContent>
       </Tabs>
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]" data-testid="dialog-event-details">
+          {selectedEvent && (
+            <>
+              <DialogHeader>
+                <div className="flex items-start justify-between gap-4">
+                  <DialogTitle className="text-xl" data-testid="text-event-title">
+                    {selectedEvent.title}
+                  </DialogTitle>
+                  <Badge variant={getStatusVariant(selectedEvent.status)} data-testid="badge-event-status">
+                    {selectedEvent.status}
+                  </Badge>
+                </div>
+              </DialogHeader>
+
+              <div className="space-y-4 mt-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Calendar className="h-4 w-4" />
+                      <span>Date</span>
+                    </div>
+                    <p className="font-medium" data-testid="text-event-date">
+                      {new Date(selectedEvent.date).toLocaleDateString("en-US", {
+                        weekday: "long",
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Clock className="h-4 w-4" />
+                      <span>Time</span>
+                    </div>
+                    <p className="font-medium" data-testid="text-event-time">
+                      {selectedEvent.startTime} - {selectedEvent.endTime}
+                    </p>
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Building2 className="h-4 w-4" />
+                      <span>Client</span>
+                    </div>
+                    <p className="font-medium" data-testid="text-event-client">
+                      {selectedEvent.client}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <User className="h-4 w-4" />
+                      <span>Instructor</span>
+                    </div>
+                    <p className="font-medium" data-testid="text-event-instructor">
+                      {selectedEvent.instructor}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    {getModeIcon(selectedEvent.mode)}
+                    <span>Delivery Mode</span>
+                  </div>
+                  <p className="font-medium" data-testid="text-event-mode">
+                    {selectedEvent.mode}
+                  </p>
+                </div>
+
+                <Separator />
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button variant="outline" size="sm" data-testid="button-view-request">
+                    <FileText className="h-4 w-4 mr-2" />
+                    View Training Request
+                  </Button>
+                  <Button variant="outline" size="sm" data-testid="button-view-client">
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    View Client
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
