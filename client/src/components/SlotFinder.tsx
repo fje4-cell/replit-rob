@@ -237,7 +237,7 @@ export function SlotFinder() {
                 </SelectTrigger>
                 <SelectContent>
                   {trainers.length === 0 ? (
-                    <SelectItem value="" disabled>No trainers available</SelectItem>
+                    <div className="py-2 px-3 text-sm text-muted-foreground">No trainers available</div>
                   ) : (
                     trainers.map((trainer) => (
                       <SelectItem key={trainer.id} value={trainer.id}>

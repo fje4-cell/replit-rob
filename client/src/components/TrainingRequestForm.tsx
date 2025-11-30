@@ -162,7 +162,7 @@ export function TrainingRequestForm({ onSubmit, onCancel }: TrainingRequestFormP
                   </SelectTrigger>
                   <SelectContent>
                     {activeClients.length === 0 ? (
-                      <SelectItem value="" disabled>No active clients</SelectItem>
+                      <div className="py-2 px-3 text-sm text-muted-foreground">No active clients</div>
                     ) : (
                       activeClients.map((client) => (
                         <SelectItem key={client.id} value={client.id}>
