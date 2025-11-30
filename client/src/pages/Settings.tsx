@@ -6,8 +6,15 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Bell, Building, Lock, Save } from "lucide-react";
+import { Shield, Bell, Building, Lock, Save, LayoutDashboard, DollarSign } from "lucide-react";
 
 export default function Settings() {
   const { toast } = useToast();
@@ -19,6 +26,9 @@ export default function Settings() {
     sessionTimeout: "30",
     dataRetentionDays: "365",
     auditLogRetention: "730",
+    upcomingEventsWeeks: "4",
+    recentRequestsDisplay: "latest",
+    recentRequestsInactiveHours: "48",
   });
 
   const handleSave = () => {
@@ -38,8 +48,12 @@ export default function Settings() {
         </p>
       </div>
 
-      <Tabs defaultValue="general">
+      <Tabs defaultValue="dashboard">
         <TabsList>
+          <TabsTrigger value="dashboard" data-testid="tab-dashboard">
+            <LayoutDashboard className="h-4 w-4 mr-2" />
+            Dashboard
+          </TabsTrigger>
           <TabsTrigger value="general" data-testid="tab-general">
             <Building className="h-4 w-4 mr-2" />
             General
@@ -53,6 +67,119 @@ export default function Settings() {
             Notifications
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="dashboard" className="mt-6 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Upcoming Events Display</CardTitle>
+              <CardDescription>
+                Configure how upcoming events are displayed on the dashboard
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="upcoming-weeks">Display events for the next</Label>
+                <Select
+                  value={settings.upcomingEventsWeeks}
+                  onValueChange={(value) =>
+                    setSettings({ ...settings, upcomingEventsWeeks: value })
+                  }
+                >
+                  <SelectTrigger className="w-[200px]" data-testid="select-upcoming-weeks">
+                    <SelectValue placeholder="Select weeks" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1 week</SelectItem>
+                    <SelectItem value="2">2 weeks</SelectItem>
+                    <SelectItem value="3">3 weeks</SelectItem>
+                    <SelectItem value="4">4 weeks</SelectItem>
+                    <SelectItem value="5">5 weeks</SelectItem>
+                    <SelectItem value="6">6 weeks</SelectItem>
+                    <SelectItem value="7">7 weeks</SelectItem>
+                    <SelectItem value="8">8 weeks</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-sm text-muted-foreground">
+                  Events within this timeframe will appear in the Upcoming Events section
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Recent Requests Display</CardTitle>
+              <CardDescription>
+                Configure how recent requests are displayed on the dashboard
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="recent-display">Display mode</Label>
+                <Select
+                  value={settings.recentRequestsDisplay}
+                  onValueChange={(value) =>
+                    setSettings({ ...settings, recentRequestsDisplay: value })
+                  }
+                >
+                  <SelectTrigger className="w-[280px]" data-testid="select-recent-display">
+                    <SelectValue placeholder="Select display mode" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="latest">Latest requests</SelectItem>
+                    <SelectItem value="closest_deadlines">
+                      Closest upcoming deadlines
+                    </SelectItem>
+                    <SelectItem value="inactive">Inactive requests</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {settings.recentRequestsDisplay === "inactive" && (
+                <div className="space-y-2">
+                  <Label htmlFor="inactive-hours">Show requests inactive for</Label>
+                  <Select
+                    value={settings.recentRequestsInactiveHours}
+                    onValueChange={(value) =>
+                      setSettings({ ...settings, recentRequestsInactiveHours: value })
+                    }
+                  >
+                    <SelectTrigger className="w-[200px]" data-testid="select-inactive-hours">
+                      <SelectValue placeholder="Select duration" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="48">48 hours</SelectItem>
+                      <SelectItem value="72">72 hours</SelectItem>
+                      <SelectItem value="96">96 hours</SelectItem>
+                      <SelectItem value="168">1 week</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">
+                    Requests without activity for this duration will be highlighted
+                  </p>
+                </div>
+              )}
+
+              <div className="p-4 bg-muted/50 rounded-lg">
+                <h4 className="text-sm font-medium mb-2">Display Mode Descriptions</h4>
+                <ul className="text-sm text-muted-foreground space-y-1">
+                  <li>
+                    <strong>Latest requests:</strong> Show the most recently created
+                    or updated requests
+                  </li>
+                  <li>
+                    <strong>Closest deadlines:</strong> Show requests with the nearest
+                    upcoming deadlines (proposal due, SOW due, materials due)
+                  </li>
+                  <li>
+                    <strong>Inactive requests:</strong> Show requests that haven't
+                    had any activity for the specified duration
+                  </li>
+                </ul>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         <TabsContent value="general" className="mt-6 space-y-6">
           <Card>
@@ -192,12 +319,12 @@ export default function Settings() {
 
               <div className="space-y-4">
                 <div>
-                  <h4 className="text-sm font-medium">Access Controls</h4>
+                  <h4 className="text-sm font-medium">Role-Based Access Control</h4>
                   <p className="text-sm text-muted-foreground">
-                    Role-based access control is enforced across all operations
+                    Enforced across all operations
                   </p>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   <Card className="p-4">
                     <div className="text-sm font-medium">Administrator</div>
                     <p className="text-xs text-muted-foreground mt-1">
@@ -207,13 +334,22 @@ export default function Settings() {
                   <Card className="p-4">
                     <div className="text-sm font-medium">Training Manager</div>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Manage requests, schedules, communications, invoicing
+                      Manage requests, schedules, communications
                     </p>
                   </Card>
                   <Card className="p-4">
                     <div className="text-sm font-medium">Trainer</div>
                     <p className="text-xs text-muted-foreground mt-1">
-                      View assigned events, materials, feedback (read-only)
+                      View assigned events, materials (read-only)
+                    </p>
+                  </Card>
+                  <Card className="p-4">
+                    <div className="flex items-center gap-1">
+                      <DollarSign className="h-4 w-4 text-muted-foreground" />
+                      <span className="text-sm font-medium">Finance</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Invoice management, payment tracking
                     </p>
                   </Card>
                 </div>

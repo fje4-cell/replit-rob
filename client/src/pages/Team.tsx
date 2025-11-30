@@ -79,12 +79,21 @@ const mockTeamMembers = [
     status: "inactive",
     lastLogin: "Nov 15, 2024",
   },
+  {
+    id: "USR-006",
+    name: "Robert Wilson",
+    email: "robert.wilson@company.com",
+    role: "finance",
+    status: "active",
+    lastLogin: "Today, 11:20 AM",
+  },
 ];
 
 const roleLabels: Record<string, string> = {
   admin: "Administrator",
   training_manager: "Training Manager",
   trainer: "Trainer",
+  finance: "Finance",
 };
 
 export default function Team() {
@@ -164,6 +173,7 @@ export default function Team() {
                     <SelectItem value="training_manager">
                       Training Manager
                     </SelectItem>
+                    <SelectItem value="finance">Finance</SelectItem>
                     <SelectItem value="admin">Administrator</SelectItem>
                   </SelectContent>
                 </Select>

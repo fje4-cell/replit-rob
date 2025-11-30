@@ -8,11 +8,14 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/Dashboard";
+import Clients from "@/pages/Clients";
+import ClientDetail from "@/pages/ClientDetail";
 import TrainingRequests from "@/pages/TrainingRequests";
 import NewRequest from "@/pages/NewRequest";
+import RequestDetail from "@/pages/RequestDetail";
 import Schedule from "@/pages/Schedule";
 import Communications from "@/pages/Communications";
-import Documents from "@/pages/Documents";
+import Templates from "@/pages/Templates";
 import Invoicing from "@/pages/Invoicing";
 import Reports from "@/pages/Reports";
 import Feedback from "@/pages/Feedback";
@@ -24,11 +27,14 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
+      <Route path="/clients" component={Clients} />
+      <Route path="/clients/:id" component={ClientDetail} />
       <Route path="/requests" component={TrainingRequests} />
       <Route path="/requests/new" component={NewRequest} />
+      <Route path="/requests/:id" component={RequestDetail} />
       <Route path="/schedule" component={Schedule} />
       <Route path="/communications" component={Communications} />
-      <Route path="/documents" component={Documents} />
+      <Route path="/templates" component={Templates} />
       <Route path="/invoicing" component={Invoicing} />
       <Route path="/reports" component={Reports} />
       <Route path="/feedback" component={Feedback} />
