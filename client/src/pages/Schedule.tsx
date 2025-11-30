@@ -4,13 +4,20 @@ import { SlotFinder } from "@/components/SlotFinder";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Calendar, Search } from "lucide-react";
 
+// Helper to get dates relative to today
+const getRelativeDate = (daysFromNow: number) => {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromNow);
+  return date;
+};
+
 // todo: remove mock functionality
 const mockEvents = [
   {
     id: "EVT-001",
     title: "AI Workshop",
     client: "Acme Corp",
-    date: new Date(2024, 11, 15),
+    date: getRelativeDate(2),
     startTime: "9:00 AM",
     endTime: "12:00 PM",
     mode: "Virtual" as const,
@@ -21,7 +28,7 @@ const mockEvents = [
     id: "EVT-002",
     title: "Product Strategy",
     client: "TechStart",
-    date: new Date(2024, 11, 18),
+    date: getRelativeDate(5),
     startTime: "1:00 PM",
     endTime: "5:00 PM",
     mode: "On-site" as const,
@@ -32,7 +39,7 @@ const mockEvents = [
     id: "EVT-003",
     title: "Leadership Skills",
     client: "Global Inc",
-    date: new Date(2024, 11, 20),
+    date: getRelativeDate(8),
     startTime: "10:00 AM",
     endTime: "4:00 PM",
     mode: "Hybrid" as const,
@@ -43,12 +50,34 @@ const mockEvents = [
     id: "EVT-004",
     title: "Data Analytics",
     client: "Finance Corp",
-    date: new Date(2024, 11, 22),
+    date: getRelativeDate(12),
     startTime: "9:00 AM",
     endTime: "5:00 PM",
     mode: "Virtual" as const,
     instructor: "John Smith",
     status: "confirmed" as const,
+  },
+  {
+    id: "EVT-005",
+    title: "Agile Fundamentals",
+    client: "StartupXYZ",
+    date: getRelativeDate(15),
+    startTime: "10:00 AM",
+    endTime: "3:00 PM",
+    mode: "Virtual" as const,
+    instructor: "Maria Garcia",
+    status: "confirmed" as const,
+  },
+  {
+    id: "EVT-006",
+    title: "Machine Learning Basics",
+    client: "DataTech",
+    date: getRelativeDate(-3),
+    startTime: "9:00 AM",
+    endTime: "4:00 PM",
+    mode: "On-site" as const,
+    instructor: "Sarah Chen",
+    status: "completed" as const,
   },
 ];
 
