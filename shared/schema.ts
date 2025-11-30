@@ -56,11 +56,10 @@ export type InsertClient = z.infer<typeof insertClientSchema>;
 export type Client = typeof clients.$inferSelect;
 
 export const engagementStatusEnum = z.enum([
-  "intake",
-  "scoping",
-  "proposal",
-  "negotiation",
-  "confirmed",
+  "inquiry",
+  "processing",
+  "scheduled",
+  "tentative",
   "in_progress",
   "completed",
   "cancelled"
@@ -76,20 +75,25 @@ export const engagements = pgTable("engagements", {
   clientId: varchar("client_id").notNull().references(() => clients.id),
   title: text("title").notNull(),
   description: text("description"),
-  status: text("status").notNull().default("intake"),
+  status: text("status").notNull().default("inquiry"),
   deliveryMode: text("delivery_mode").notNull().default("virtual"),
   preferredStartDate: timestamp("preferred_start_date"),
   preferredEndDate: timestamp("preferred_end_date"),
+  confirmedDate: timestamp("confirmed_date"),
   duration: text("duration"),
   participantCount: integer("participant_count"),
   objectives: text("objectives"),
   notes: text("notes"),
+  isCustomized: boolean("is_customized").default(false),
+  customizationNotes: text("customization_notes"),
   managerId: varchar("manager_id").references(() => users.id),
   trainerId: varchar("trainer_id").references(() => users.id),
   proposalDueDate: timestamp("proposal_due_date"),
   sowDueDate: timestamp("sow_due_date"),
   outlineDueDate: timestamp("outline_due_date"),
   materialsDueDate: timestamp("materials_due_date"),
+  runOfShowDueDate: timestamp("run_of_show_due_date"),
+  scopingCallDate: timestamp("scoping_call_date"),
   lastActivityAt: timestamp("last_activity_at").defaultNow(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -375,3 +379,67 @@ export const insertAppSettingSchema = createInsertSchema(appSettings).omit({
 
 export type InsertAppSetting = z.infer<typeof insertAppSettingSchema>;
 export type AppSetting = typeof appSettings.$inferSelect;
+
+export const clientDocuments = pgTable("client_documents", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: varchar("client_id").notNull().references(() => clients.id),
+  title: text("title").notNull(),
+  type: text("type").notNull().default("document"),
+  url: text("url"),
+  fileKey: text("file_key"),
+  description: text("description"),
+  uploadedById: varchar("uploaded_by_id").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertClientDocumentSchema = createInsertSchema(clientDocuments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClientDocument = z.infer<typeof insertClientDocumentSchema>;
+export type ClientDocument = typeof clientDocuments.$inferSelect;
+
+export const trainerAvailability = pgTable("trainer_availability", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  trainerId: varchar("trainer_id").notNull().references(() => users.id),
+  startDate: timestamp("start_date").notNull(),
+  endDate: timestamp("end_date").notNull(),
+  type: text("type").notNull().default("blocked"),
+  reason: text("reason"),
+  isRecurring: boolean("is_recurring").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertTrainerAvailabilitySchema = createInsertSchema(trainerAvailability).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertTrainerAvailability = z.infer<typeof insertTrainerAvailabilitySchema>;
+export type TrainerAvailability = typeof trainerAvailability.$inferSelect;
+
+export const engagementCosts = pgTable("engagement_costs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  engagementId: varchar("engagement_id").notNull().references(() => engagements.id),
+  description: text("description").notNull(),
+  category: text("category").notNull().default("training"),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  quantity: integer("quantity").default(1),
+  unitPrice: decimal("unit_price", { precision: 10, scale: 2 }),
+  notes: text("notes"),
+  addedById: varchar("added_by_id").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertEngagementCostSchema = createInsertSchema(engagementCosts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertEngagementCost = z.infer<typeof insertEngagementCostSchema>;
+export type EngagementCost = typeof engagementCosts.$inferSelect;
