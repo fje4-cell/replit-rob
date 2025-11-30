@@ -108,7 +108,15 @@ export async function registerRoutes(
 
   app.post("/api/engagements", async (req: Request, res: Response) => {
     try {
-      const parsed = insertEngagementSchema.safeParse(req.body);
+      const body = { ...req.body };
+      if (body.preferredStartDate && typeof body.preferredStartDate === 'string') {
+        body.preferredStartDate = new Date(body.preferredStartDate);
+      }
+      if (body.preferredEndDate && typeof body.preferredEndDate === 'string') {
+        body.preferredEndDate = new Date(body.preferredEndDate);
+      }
+      
+      const parsed = insertEngagementSchema.safeParse(body);
       if (!parsed.success) {
         return res.status(400).json({ error: "Invalid engagement data", details: parsed.error.errors });
       }
