@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { TrainingRequestCard } from "@/components/TrainingRequestCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,96 +10,110 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Link } from "wouter";
-import { Plus, Search, Filter } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Link, useLocation } from "wouter";
+import { Plus, Search, Filter, AlertCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import type { Engagement, Client, User } from "@shared/schema";
 
-// todo: remove mock functionality
-const mockRequests = [
-  {
-    id: "TR-2024-042",
-    title: "AI Fundamentals for Product Teams",
-    client: "Acme Corporation",
-    status: "confirmed" as const,
-    deliveryMode: "Virtual" as const,
-    startDate: "Dec 15, 2024",
-    manager: { name: "Sarah Chen", initials: "SC" },
-    stage: "Curriculum Dev",
-  },
-  {
-    id: "TR-2024-041",
-    title: "Product Strategy Masterclass",
-    client: "TechStart Inc",
-    status: "in_progress" as const,
-    deliveryMode: "On-site" as const,
-    startDate: "Dec 18, 2024",
-    manager: { name: "John Smith", initials: "JS" },
-    stage: "Proposal",
-  },
-  {
-    id: "TR-2024-040",
-    title: "Leadership Skills Workshop",
-    client: "Global Solutions",
-    status: "tentative" as const,
-    deliveryMode: "Hybrid" as const,
-    startDate: "Dec 20, 2024",
-    manager: { name: "Maria Garcia", initials: "MG" },
-    stage: "Scoping",
-  },
-  {
-    id: "TR-2024-039",
-    title: "Data Analytics Bootcamp",
-    client: "Finance Corp",
-    status: "completed" as const,
-    deliveryMode: "Virtual" as const,
-    startDate: "Nov 28, 2024",
-    manager: { name: "Sarah Chen", initials: "SC" },
-    stage: "Completed",
-  },
-  {
-    id: "TR-2024-038",
-    title: "Agile Methodology Training",
-    client: "StartupXYZ",
-    status: "pending" as const,
-    deliveryMode: "On-site" as const,
-    startDate: "Jan 5, 2025",
-    manager: { name: "John Smith", initials: "JS" },
-    stage: "Intake",
-  },
-  {
-    id: "TR-2024-037",
-    title: "Communication Skills for Engineers",
-    client: "Tech Giants Ltd",
-    status: "confirmed" as const,
-    deliveryMode: "Virtual" as const,
-    startDate: "Jan 10, 2025",
-    manager: { name: "Maria Garcia", initials: "MG" },
-    stage: "Materials Prep",
-  },
-];
+type EngagementWithRelations = Engagement & { client?: Client; manager?: User };
+
+function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .map(n => n[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+function formatDate(date: Date | string | null | undefined): string {
+  if (!date) return 'TBD';
+  const d = new Date(date);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function getStageFromStatus(status: string): string {
+  const stageMap: Record<string, string> = {
+    'intake': 'Intake',
+    'scoping': 'Scoping',
+    'proposal': 'Proposal',
+    'negotiation': 'Negotiation',
+    'confirmed': 'Confirmed',
+    'in_progress': 'In Progress',
+    'completed': 'Completed',
+    'cancelled': 'Cancelled',
+  };
+  return stageMap[status] || status;
+}
+
+function mapDeliveryMode(mode: string): "Virtual" | "On-site" | "Hybrid" {
+  const modeMap: Record<string, "Virtual" | "On-site" | "Hybrid"> = {
+    'virtual': 'Virtual',
+    'onsite': 'On-site',
+    'hybrid': 'Hybrid',
+  };
+  return modeMap[mode.toLowerCase()] || 'Virtual';
+}
+
+function mapStatus(status: string): "pending" | "tentative" | "confirmed" | "in_progress" | "completed" {
+  const statusMap: Record<string, "pending" | "tentative" | "confirmed" | "in_progress" | "completed"> = {
+    'intake': 'pending',
+    'scoping': 'tentative',
+    'proposal': 'tentative',
+    'negotiation': 'tentative',
+    'confirmed': 'confirmed',
+    'in_progress': 'in_progress',
+    'completed': 'completed',
+    'cancelled': 'completed',
+  };
+  return statusMap[status] || 'pending';
+}
 
 export default function TrainingRequests() {
+  const [, setLocation] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [modeFilter, setModeFilter] = useState("all");
 
-  const filteredRequests = mockRequests.filter((request) => {
-    if (statusFilter !== "all" && request.status !== statusFilter) return false;
-    if (modeFilter !== "all" && request.deliveryMode.toLowerCase() !== modeFilter)
-      return false;
+  const { data: engagements = [], isLoading, error } = useQuery<EngagementWithRelations[]>({
+    queryKey: ['/api/engagements'],
+  });
+
+  const filteredRequests = engagements.filter((engagement) => {
+    if (statusFilter !== "all" && mapStatus(engagement.status) !== statusFilter) return false;
+    if (modeFilter !== "all") {
+      const engagementMode = mapDeliveryMode(engagement.deliveryMode).toLowerCase();
+      if (engagementMode !== modeFilter.toLowerCase()) return false;
+    }
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       return (
-        request.title.toLowerCase().includes(query) ||
-        request.client.toLowerCase().includes(query) ||
-        request.id.toLowerCase().includes(query)
+        engagement.title.toLowerCase().includes(query) ||
+        engagement.client?.name.toLowerCase().includes(query) ||
+        engagement.requestNumber.toLowerCase().includes(query)
       );
     }
     return true;
   });
 
+  const requestCards = filteredRequests.map((engagement) => ({
+    id: engagement.requestNumber,
+    title: engagement.title,
+    client: engagement.client?.name || 'Unknown Client',
+    status: mapStatus(engagement.status),
+    deliveryMode: mapDeliveryMode(engagement.deliveryMode),
+    startDate: formatDate(engagement.preferredStartDate),
+    manager: engagement.manager 
+      ? { name: engagement.manager.name, initials: getInitials(engagement.manager.name) }
+      : { name: 'Unassigned', initials: 'UA' },
+    stage: getStageFromStatus(engagement.status),
+    engagementId: engagement.id,
+  }));
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <h1 className="text-2xl font-semibold">Training Requests</h1>
           <p className="text-sm text-muted-foreground">
@@ -151,18 +166,55 @@ export default function TrainingRequests() {
         </Select>
       </div>
 
-      {filteredRequests.length === 0 ? (
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            Failed to load training requests. Please try again.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {isLoading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[...Array(6)].map((_, i) => (
+            <Skeleton key={i} className="h-48" />
+          ))}
+        </div>
+      ) : requestCards.length === 0 ? (
         <div className="text-center py-12">
-          <p className="text-muted-foreground">No training requests found</p>
+          <p className="text-muted-foreground">
+            {searchQuery || statusFilter !== "all" || modeFilter !== "all"
+              ? "No training requests match your filters"
+              : "No training requests yet. Create your first request to get started."}
+          </p>
+          {!searchQuery && statusFilter === "all" && modeFilter === "all" && (
+            <Button asChild className="mt-4" data-testid="button-create-first-request">
+              <Link href="/requests/new">
+                <Plus className="h-4 w-4 mr-2" />
+                Create Request
+              </Link>
+            </Button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredRequests.map((request) => (
+          {requestCards.map((request) => (
             <TrainingRequestCard
               key={request.id}
               request={request}
-              onView={(id) => console.log("View request:", id)}
-              onEdit={(id) => console.log("Edit request:", id)}
+              onView={(id) => {
+                const engagement = filteredRequests.find(e => e.requestNumber === id);
+                if (engagement) {
+                  setLocation(`/requests/${engagement.id}`);
+                }
+              }}
+              onEdit={(id) => {
+                const engagement = filteredRequests.find(e => e.requestNumber === id);
+                if (engagement) {
+                  setLocation(`/requests/${engagement.id}`);
+                }
+              }}
             />
           ))}
         </div>
