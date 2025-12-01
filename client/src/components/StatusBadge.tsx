@@ -1,7 +1,10 @@
 import { Badge } from "@/components/ui/badge";
 
 type StatusType =
+  | "inquiry"
+  | "processing"
   | "tentative"
+  | "scheduled"
   | "confirmed"
   | "completed"
   | "pending"
@@ -22,7 +25,10 @@ interface StatusBadgeProps {
 }
 
 const statusConfig: Record<StatusType, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+  inquiry: { label: "Inquiry", variant: "secondary" },
+  processing: { label: "Processing", variant: "secondary" },
   tentative: { label: "Tentative", variant: "secondary" },
+  scheduled: { label: "Scheduled", variant: "default" },
   confirmed: { label: "Confirmed", variant: "default" },
   completed: { label: "Completed", variant: "outline" },
   pending: { label: "Pending", variant: "secondary" },
@@ -38,7 +44,7 @@ const statusConfig: Record<StatusType, { label: string; variant: "default" | "se
 };
 
 export function StatusBadge({ status, className, testId }: StatusBadgeProps) {
-  const config = statusConfig[status];
+  const config = statusConfig[status] || { label: status, variant: "secondary" as const };
   
   return (
     <Badge 
