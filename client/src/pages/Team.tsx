@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -36,58 +38,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Plus, MoreHorizontal, Search, Shield, Mail, UserCog } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-
-// todo: remove mock functionality
-const mockTeamMembers = [
-  {
-    id: "USR-001",
-    name: "Sarah Chen",
-    email: "sarah.chen@company.com",
-    role: "admin",
-    status: "active",
-    lastLogin: "Today, 10:45 AM",
-  },
-  {
-    id: "USR-002",
-    name: "John Smith",
-    email: "john.smith@company.com",
-    role: "training_manager",
-    status: "active",
-    lastLogin: "Today, 9:30 AM",
-  },
-  {
-    id: "USR-003",
-    name: "Maria Garcia",
-    email: "maria.garcia@company.com",
-    role: "trainer",
-    status: "active",
-    lastLogin: "Yesterday, 4:15 PM",
-  },
-  {
-    id: "USR-004",
-    name: "David Lee",
-    email: "david.lee@company.com",
-    role: "trainer",
-    status: "active",
-    lastLogin: "Nov 28, 2024",
-  },
-  {
-    id: "USR-005",
-    name: "Emily Brown",
-    email: "emily.brown@company.com",
-    role: "training_manager",
-    status: "inactive",
-    lastLogin: "Nov 15, 2024",
-  },
-  {
-    id: "USR-006",
-    name: "Robert Wilson",
-    email: "robert.wilson@company.com",
-    role: "finance",
-    status: "active",
-    lastLogin: "Today, 11:20 AM",
-  },
-];
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { User } from "@shared/schema";
 
 const roleLabels: Record<string, string> = {
   admin: "Administrator",
@@ -96,13 +48,62 @@ const roleLabels: Record<string, string> = {
   finance: "Finance",
 };
 
+function formatLastLogin(date: Date | string | null): string {
+  if (!date) return "Never";
+  const d = new Date(date);
+  const now = new Date();
+  const diffMs = now.getTime() - d.getTime();
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  
+  if (diffDays === 0) {
+    return `Today, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  } else if (diffDays === 1) {
+    return `Yesterday, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  } else {
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+}
+
 export default function Team() {
   const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState("");
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
-  const [newMember, setNewMember] = useState({ email: "", role: "trainer" });
+  const [newMember, setNewMember] = useState({ email: "", role: "trainer", name: "" });
 
-  const filteredMembers = mockTeamMembers.filter((member) => {
+  const { data: users = [], isLoading } = useQuery<User[]>({
+    queryKey: ['/api/users'],
+  });
+
+  const createUserMutation = useMutation({
+    mutationFn: async (data: { email: string; name: string; role: string }) => {
+      return apiRequest('POST', '/api/users', {
+        username: data.email.split('@')[0],
+        email: data.email,
+        name: data.name,
+        role: data.role,
+        passwordHash: '$2a$10$placeholder',
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/users'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/trainers'] });
+      toast({
+        title: "Team Member Added",
+        description: `${newMember.name} has been added to the team.`,
+      });
+      setInviteDialogOpen(false);
+      setNewMember({ email: "", role: "trainer", name: "" });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add team member.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const filteredMembers = users.filter((member) => {
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       return (
@@ -114,13 +115,15 @@ export default function Team() {
   });
 
   const handleInvite = () => {
-    console.log("Invite member:", newMember);
-    toast({
-      title: "Invitation Sent",
-      description: `An invitation has been sent to ${newMember.email}.`,
-    });
-    setInviteDialogOpen(false);
-    setNewMember({ email: "", role: "trainer" });
+    if (!newMember.email || !newMember.name) {
+      toast({
+        title: "Missing Information",
+        description: "Please provide both name and email.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createUserMutation.mutate(newMember);
   };
 
   return (
@@ -144,6 +147,18 @@ export default function Team() {
               <DialogTitle>Invite Team Member</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="invite-name">Full Name</Label>
+                <Input
+                  id="invite-name"
+                  placeholder="John Smith"
+                  value={newMember.name}
+                  onChange={(e) =>
+                    setNewMember({ ...newMember, name: e.target.value })
+                  }
+                  data-testid="input-invite-name"
+                />
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="invite-email">Email Address</Label>
                 <Input
@@ -197,7 +212,7 @@ export default function Team() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Total Members</p>
-                <p className="text-2xl font-bold">{mockTeamMembers.length}</p>
+                <p className="text-2xl font-bold">{users.length}</p>
               </div>
               <div className="p-3 rounded-full bg-primary/10">
                 <UserCog className="h-5 w-5 text-primary" />
@@ -211,7 +226,7 @@ export default function Team() {
               <div>
                 <p className="text-sm text-muted-foreground">Active</p>
                 <p className="text-2xl font-bold">
-                  {mockTeamMembers.filter((m) => m.status === "active").length}
+                  {users.filter((m) => m.status === "active").length}
                 </p>
               </div>
               <div className="p-3 rounded-full bg-green-100 dark:bg-green-900/30">
@@ -226,7 +241,7 @@ export default function Team() {
               <div>
                 <p className="text-sm text-muted-foreground">Administrators</p>
                 <p className="text-2xl font-bold">
-                  {mockTeamMembers.filter((m) => m.role === "admin").length}
+                  {users.filter((m) => m.role === "admin").length}
                 </p>
               </div>
               <div className="p-3 rounded-full bg-muted">
@@ -307,7 +322,7 @@ export default function Team() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-muted-foreground text-sm">
-                    {member.lastLogin}
+                    {formatLastLogin(member.lastLoginAt)}
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>

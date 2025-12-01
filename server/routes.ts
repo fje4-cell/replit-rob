@@ -11,6 +11,7 @@ import {
   insertTrainerAvailabilitySchema,
   insertScheduledEventSchema,
   insertChecklistItemSchema,
+  insertUserSchema,
 } from "@shared/schema";
 import { z } from "zod";
 
@@ -270,6 +271,20 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching users:", error);
       res.status(500).json({ error: "Failed to fetch users" });
+    }
+  });
+
+  app.post("/api/users", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertUserSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid user data", details: parsed.error.errors });
+      }
+      const user = await storage.createUser(parsed.data);
+      res.status(201).json(user);
+    } catch (error) {
+      console.error("Error creating user:", error);
+      res.status(500).json({ error: "Failed to create user" });
     }
   });
 
