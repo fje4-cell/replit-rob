@@ -120,7 +120,7 @@ const blockReasons = [
 function formatDate(date: Date | string | null | undefined): string {
   if (!date) return 'N/A';
   const d = new Date(date);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
 type EngagementWithClient = Engagement & {
@@ -489,6 +489,7 @@ export default function Schedule() {
                         year: "numeric",
                         month: "long",
                         day: "numeric",
+                        timeZone: "UTC",
                       })}
                     </p>
                   </div>

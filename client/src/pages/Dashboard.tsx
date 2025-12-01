@@ -73,13 +73,13 @@ const getInitials = (name: string | null | undefined): string => {
 const formatDate = (date: Date | string | null | undefined): string => {
   if (!date) return "TBD";
   const d = new Date(date);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 };
 
 const formatEventDate = (date: Date | string | null | undefined): string => {
   if (!date) return "TBD";
   const d = new Date(date);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 };
 
 const formatTime = (startTime: string | null | undefined, endTime: string | null | undefined): string => {
@@ -132,19 +132,26 @@ export default function Dashboard() {
       : 0,
   };
 
-  const transformedRequests = recentEngagements.map((engagement) => ({
-    id: engagement.id,
-    title: engagement.title || "Untitled Engagement",
-    client: engagement.client?.name || "Unknown Client",
-    status: mapStatus(engagement.status),
-    deliveryMode: mapDeliveryMode(engagement.deliveryMode),
-    startDate: formatDate(engagement.preferredStartDate || engagement.createdAt),
-    manager: {
-      name: engagement.manager?.name || "Unassigned",
-      initials: getInitials(engagement.manager?.name),
-    },
-    stage: statusToStage[engagement.status || "inquiry"] || "Intake",
-  }));
+  const transformedRequests = recentEngagements.map((engagement) => {
+    const engagementEvents = scheduledEvents
+      .filter((e) => e.engagementId === engagement.id)
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const earliestEventDate = engagementEvents.length > 0 ? engagementEvents[0].date : null;
+    
+    return {
+      id: engagement.id,
+      title: engagement.title || "Untitled Engagement",
+      client: engagement.client?.name || "Unknown Client",
+      status: mapStatus(engagement.status),
+      deliveryMode: mapDeliveryMode(engagement.deliveryMode),
+      startDate: earliestEventDate ? formatDate(earliestEventDate) : "Not Scheduled",
+      manager: {
+        name: engagement.manager?.name || "Unassigned",
+        initials: getInitials(engagement.manager?.name),
+      },
+      stage: statusToStage[engagement.status || "inquiry"] || "Intake",
+    };
+  });
 
   const transformedEvents = upcomingEvents.map((event) => {
     const engagement = engagements.find((e) => e.id === event.engagementId);

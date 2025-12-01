@@ -126,13 +126,13 @@ function getInitials(name: string): string {
 function formatDate(date: Date | string | null | undefined): string {
   if (!date) return 'TBD';
   const d = new Date(date);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
 function formatDateTime(date: Date | string | null | undefined): string {
   if (!date) return '';
   const d = new Date(date);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
 }
 
 export default function RequestDetail() {
@@ -1044,7 +1044,7 @@ export default function RequestDetail() {
                       <TableBody>
                         {scheduledEvents.map((event) => (
                           <TableRow key={event.id} data-testid={`row-session-${event.id}`}>
-                            <TableCell>{new Date(event.date).toLocaleDateString()}</TableCell>
+                            <TableCell>{new Date(event.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</TableCell>
                             <TableCell>{event.startTime} - {event.endTime}</TableCell>
                             <TableCell className="font-medium">{event.title}</TableCell>
                             <TableCell>

@@ -210,10 +210,19 @@ export async function registerRoutes(
 
   app.post("/api/engagements/:engagementId/events", async (req: Request, res: Response) => {
     try {
+      let parsedDate: Date | undefined;
+      if (req.body.date) {
+        const dateStr = req.body.date;
+        if (dateStr.includes('T')) {
+          parsedDate = new Date(dateStr);
+        } else {
+          parsedDate = new Date(dateStr + 'T12:00:00');
+        }
+      }
       const body = {
         ...req.body,
         engagementId: req.params.engagementId,
-        date: req.body.date ? new Date(req.body.date) : undefined,
+        date: parsedDate,
       };
       const parsed = insertScheduledEventSchema.safeParse(body);
       if (!parsed.success) {

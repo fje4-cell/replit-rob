@@ -30,7 +30,7 @@ function getInitials(name: string): string {
 function formatDate(date: Date | string | null | undefined): string {
   if (!date) return 'TBD';
   const d = new Date(date);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
 function getStageFromStatus(status: string): string {

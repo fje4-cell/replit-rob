@@ -176,6 +176,7 @@ export function ScheduleCalendar({
                   {new Date(event.date).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
+                    timeZone: "UTC",
                   })}
                 </p>
                 <p className="text-xs text-muted-foreground">
