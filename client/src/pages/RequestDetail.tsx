@@ -195,7 +195,7 @@ export default function RequestDetail() {
       return apiRequest('POST', `/api/engagements/${requestId}/costs`, {
         description: data.description,
         category: data.category,
-        amount: parseFloat(data.amount),
+        amount: data.amount,
         quantity: parseInt(data.quantity),
         notes: data.notes,
       });

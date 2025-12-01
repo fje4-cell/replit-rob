@@ -192,10 +192,10 @@ export default function Clients() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">Total Clients</p>
-                <p className="text-2xl font-bold" data-testid="stat-total-clients">
+                <span className="text-sm text-muted-foreground">Total Clients</span>
+                <div className="text-2xl font-bold" data-testid="stat-total-clients">
                   {isLoading ? <Skeleton className="h-8 w-12" /> : clients.length}
-                </p>
+                </div>
               </div>
               <div className="p-3 rounded-full bg-primary/10">
                 <Building2 className="h-5 w-5 text-primary" />
@@ -207,10 +207,10 @@ export default function Clients() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">Active Clients</p>
-                <p className="text-2xl font-bold" data-testid="stat-active-clients">
+                <span className="text-sm text-muted-foreground">Active Clients</span>
+                <div className="text-2xl font-bold" data-testid="stat-active-clients">
                   {isLoading ? <Skeleton className="h-8 w-12" /> : activeClients.length}
-                </p>
+                </div>
               </div>
               <div className="p-3 rounded-full bg-green-100 dark:bg-green-900/30">
                 <Users className="h-5 w-5 text-green-600 dark:text-green-400" />
@@ -222,10 +222,10 @@ export default function Clients() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">Inactive Clients</p>
-                <p className="text-2xl font-bold" data-testid="stat-inactive-clients">
+                <span className="text-sm text-muted-foreground">Inactive Clients</span>
+                <div className="text-2xl font-bold" data-testid="stat-inactive-clients">
                   {isLoading ? <Skeleton className="h-8 w-12" /> : clients.filter((c) => c.status === "inactive").length}
-                </p>
+                </div>
               </div>
               <div className="p-3 rounded-full bg-muted">
                 <FileText className="h-5 w-5 text-muted-foreground" />
