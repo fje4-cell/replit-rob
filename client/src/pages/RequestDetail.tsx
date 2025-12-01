@@ -312,6 +312,7 @@ export default function RequestDetail() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'events'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/scheduled-events'] });
       setAddSessionDialogOpen(false);
       setNewSession({ title: "", date: "", startTime: "09:00", endTime: "17:00", mode: "virtual", location: "" });
       toast({ title: "Session Added", description: "Training session has been scheduled." });
@@ -327,6 +328,7 @@ export default function RequestDetail() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'events'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/scheduled-events'] });
       toast({ title: "Session Deleted", description: "Training session has been removed." });
     },
     onError: () => {
