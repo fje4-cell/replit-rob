@@ -16,7 +16,8 @@ type StatusType =
   | "cancelled"
   | "in_progress"
   | "open"
-  | "closed";
+  | "closed"
+  | "archived";
 
 interface StatusBadgeProps {
   status: StatusType;
@@ -41,6 +42,7 @@ const statusConfig: Record<StatusType, { label: string; variant: "default" | "se
   in_progress: { label: "In Progress", variant: "default" },
   open: { label: "Open", variant: "secondary" },
   closed: { label: "Closed", variant: "outline" },
+  archived: { label: "Archived", variant: "outline" },
 };
 
 export function StatusBadge({ status, className, testId }: StatusBadgeProps) {

@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { eq, desc, like, or, sql, and, gte, lte } from "drizzle-orm";
+import { eq, desc, like, or, sql, and, gte, lte, ilike } from "drizzle-orm";
 import {
   users,
   clients,
@@ -11,6 +11,8 @@ import {
   trainerAvailability,
   engagementCosts,
   checklistItems,
+  attendees,
+  costCategories,
   type User,
   type InsertUser,
   type Client,
@@ -31,6 +33,10 @@ import {
   type InsertEngagementCost,
   type ChecklistItem,
   type InsertChecklistItem,
+  type Attendee,
+  type InsertAttendee,
+  type CostCategory,
+  type InsertCostCategory,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -86,6 +92,21 @@ export interface IStorage {
   createChecklistItem(item: InsertChecklistItem): Promise<ChecklistItem>;
   updateChecklistItem(id: string, item: Partial<InsertChecklistItem>): Promise<ChecklistItem | undefined>;
   deleteChecklistItem(id: string): Promise<boolean>;
+
+  getAttendees(engagementId: string): Promise<Attendee[]>;
+  createAttendee(attendee: InsertAttendee): Promise<Attendee>;
+  createAttendees(attendees: InsertAttendee[]): Promise<Attendee[]>;
+  updateAttendee(id: string, attendee: Partial<InsertAttendee>): Promise<Attendee | undefined>;
+  deleteAttendee(id: string): Promise<boolean>;
+  deleteAttendeesByEngagement(engagementId: string): Promise<boolean>;
+
+  getCostCategories(): Promise<CostCategory[]>;
+  createCostCategory(category: InsertCostCategory): Promise<CostCategory>;
+  updateCostCategory(id: string, category: Partial<InsertCostCategory>): Promise<CostCategory | undefined>;
+  deleteCostCategory(id: string): Promise<boolean>;
+
+  searchClients(query: string): Promise<Client[]>;
+  updateClientStatus(clientId: string): Promise<Client | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -425,6 +446,112 @@ export class DatabaseStorage implements IStorage {
   async deleteChecklistItem(id: string): Promise<boolean> {
     const result = await db.delete(checklistItems).where(eq(checklistItems.id, id)).returning();
     return result.length > 0;
+  }
+
+  async getAttendees(engagementId: string): Promise<Attendee[]> {
+    return db
+      .select()
+      .from(attendees)
+      .where(eq(attendees.engagementId, engagementId))
+      .orderBy(attendees.name);
+  }
+
+  async createAttendee(attendee: InsertAttendee): Promise<Attendee> {
+    const [created] = await db.insert(attendees).values(attendee).returning();
+    return created;
+  }
+
+  async createAttendees(attendeeList: InsertAttendee[]): Promise<Attendee[]> {
+    if (attendeeList.length === 0) return [];
+    const created = await db.insert(attendees).values(attendeeList).returning();
+    return created;
+  }
+
+  async updateAttendee(id: string, updateData: Partial<InsertAttendee>): Promise<Attendee | undefined> {
+    const [updated] = await db
+      .update(attendees)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(attendees.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteAttendee(id: string): Promise<boolean> {
+    const result = await db.delete(attendees).where(eq(attendees.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async deleteAttendeesByEngagement(engagementId: string): Promise<boolean> {
+    await db.delete(attendees).where(eq(attendees.engagementId, engagementId));
+    return true;
+  }
+
+  async getCostCategories(): Promise<CostCategory[]> {
+    return db
+      .select()
+      .from(costCategories)
+      .orderBy(costCategories.name);
+  }
+
+  async createCostCategory(category: InsertCostCategory): Promise<CostCategory> {
+    const [created] = await db.insert(costCategories).values(category).returning();
+    return created;
+  }
+
+  async updateCostCategory(id: string, updateData: Partial<InsertCostCategory>): Promise<CostCategory | undefined> {
+    const [updated] = await db
+      .update(costCategories)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(costCategories.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteCostCategory(id: string): Promise<boolean> {
+    const result = await db.delete(costCategories).where(eq(costCategories.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async searchClients(query: string): Promise<Client[]> {
+    const searchPattern = `%${query}%`;
+    return db
+      .select()
+      .from(clients)
+      .where(
+        or(
+          ilike(clients.name, searchPattern),
+          ilike(clients.contactEmail, searchPattern),
+          ilike(clients.contactPerson, searchPattern)
+        )
+      )
+      .orderBy(clients.name)
+      .limit(10);
+  }
+
+  async updateClientStatus(clientId: string): Promise<Client | undefined> {
+    const activeEngagements = await db
+      .select()
+      .from(engagements)
+      .where(
+        and(
+          eq(engagements.clientId, clientId),
+          or(
+            eq(engagements.status, "inquiry"),
+            eq(engagements.status, "processing"),
+            eq(engagements.status, "scheduled"),
+            eq(engagements.status, "tentative"),
+            eq(engagements.status, "in_progress")
+          )
+        )
+      );
+    
+    const isActive = activeEngagements.length > 0;
+    const [updated] = await db
+      .update(clients)
+      .set({ isActive, updatedAt: new Date() })
+      .where(eq(clients.id, clientId))
+      .returning();
+    return updated;
   }
 }
 

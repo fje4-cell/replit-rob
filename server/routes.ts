@@ -12,6 +12,8 @@ import {
   insertScheduledEventSchema,
   insertChecklistItemSchema,
   insertUserSchema,
+  insertAttendeeSchema,
+  insertCostCategorySchema,
 } from "@shared/schema";
 import { z } from "zod";
 
@@ -125,6 +127,11 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Invalid engagement data", details: parsed.error.errors });
       }
       const engagement = await storage.createEngagement(parsed.data);
+      
+      if (engagement.clientId) {
+        await storage.updateClientStatus(engagement.clientId);
+      }
+      
       res.status(201).json(engagement);
     } catch (error) {
       console.error("Error creating engagement:", error);
@@ -149,6 +156,11 @@ export async function registerRoutes(
       if (!engagement) {
         return res.status(404).json({ error: "Engagement not found" });
       }
+      
+      if (engagement.clientId) {
+        await storage.updateClientStatus(engagement.clientId);
+      }
+      
       res.json(engagement);
     } catch (error) {
       console.error("Error updating engagement:", error);
@@ -158,10 +170,16 @@ export async function registerRoutes(
 
   app.delete("/api/engagements/:id", async (req: Request, res: Response) => {
     try {
+      const existingEngagement = await storage.getEngagement(req.params.id);
       const deleted = await storage.deleteEngagement(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Engagement not found" });
       }
+      
+      if (existingEngagement?.clientId) {
+        await storage.updateClientStatus(existingEngagement.clientId);
+      }
+      
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting engagement:", error);
@@ -534,6 +552,179 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error deleting availability:", error);
       res.status(500).json({ error: "Failed to delete availability" });
+    }
+  });
+
+  // Attendees API
+  app.get("/api/engagements/:engagementId/attendees", async (req: Request, res: Response) => {
+    try {
+      const attendees = await storage.getAttendees(req.params.engagementId);
+      res.json(attendees);
+    } catch (error) {
+      console.error("Error fetching attendees:", error);
+      res.status(500).json({ error: "Failed to fetch attendees" });
+    }
+  });
+
+  app.post("/api/engagements/:engagementId/attendees", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertAttendeeSchema.safeParse({
+        ...req.body,
+        engagementId: req.params.engagementId,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid attendee data", details: parsed.error.errors });
+      }
+      const attendee = await storage.createAttendee(parsed.data);
+      res.status(201).json(attendee);
+    } catch (error) {
+      console.error("Error creating attendee:", error);
+      res.status(500).json({ error: "Failed to create attendee" });
+    }
+  });
+
+  app.post("/api/engagements/:engagementId/attendees/bulk", async (req: Request, res: Response) => {
+    try {
+      const { attendees: attendeeList } = req.body;
+      if (!Array.isArray(attendeeList)) {
+        return res.status(400).json({ error: "Expected an array of attendees" });
+      }
+      
+      const parsedAttendees = attendeeList.map(a => ({
+        ...a,
+        engagementId: req.params.engagementId,
+      }));
+      
+      const validatedAttendees = [];
+      for (const attendee of parsedAttendees) {
+        const parsed = insertAttendeeSchema.safeParse(attendee);
+        if (!parsed.success) {
+          return res.status(400).json({ error: "Invalid attendee data", details: parsed.error.errors });
+        }
+        validatedAttendees.push(parsed.data);
+      }
+      
+      const createdAttendees = await storage.createAttendees(validatedAttendees);
+      res.status(201).json(createdAttendees);
+    } catch (error) {
+      console.error("Error creating attendees in bulk:", error);
+      res.status(500).json({ error: "Failed to create attendees" });
+    }
+  });
+
+  app.put("/api/attendees/:id", async (req: Request, res: Response) => {
+    try {
+      const attendee = await storage.updateAttendee(req.params.id, req.body);
+      if (!attendee) {
+        return res.status(404).json({ error: "Attendee not found" });
+      }
+      res.json(attendee);
+    } catch (error) {
+      console.error("Error updating attendee:", error);
+      res.status(500).json({ error: "Failed to update attendee" });
+    }
+  });
+
+  app.delete("/api/attendees/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteAttendee(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Attendee not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting attendee:", error);
+      res.status(500).json({ error: "Failed to delete attendee" });
+    }
+  });
+
+  app.delete("/api/engagements/:engagementId/attendees", async (req: Request, res: Response) => {
+    try {
+      await storage.deleteAttendeesByEngagement(req.params.engagementId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting attendees:", error);
+      res.status(500).json({ error: "Failed to delete attendees" });
+    }
+  });
+
+  // Cost Categories API
+  app.get("/api/cost-categories", async (req: Request, res: Response) => {
+    try {
+      const categories = await storage.getCostCategories();
+      res.json(categories);
+    } catch (error) {
+      console.error("Error fetching cost categories:", error);
+      res.status(500).json({ error: "Failed to fetch cost categories" });
+    }
+  });
+
+  app.post("/api/cost-categories", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertCostCategorySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid cost category data", details: parsed.error.errors });
+      }
+      const category = await storage.createCostCategory(parsed.data);
+      res.status(201).json(category);
+    } catch (error) {
+      console.error("Error creating cost category:", error);
+      res.status(500).json({ error: "Failed to create cost category" });
+    }
+  });
+
+  app.put("/api/cost-categories/:id", async (req: Request, res: Response) => {
+    try {
+      const category = await storage.updateCostCategory(req.params.id, req.body);
+      if (!category) {
+        return res.status(404).json({ error: "Cost category not found" });
+      }
+      res.json(category);
+    } catch (error) {
+      console.error("Error updating cost category:", error);
+      res.status(500).json({ error: "Failed to update cost category" });
+    }
+  });
+
+  app.delete("/api/cost-categories/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteCostCategory(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Cost category not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting cost category:", error);
+      res.status(500).json({ error: "Failed to delete cost category" });
+    }
+  });
+
+  // Client Search API
+  app.get("/api/clients/search", async (req: Request, res: Response) => {
+    try {
+      const query = req.query.q as string;
+      if (!query) {
+        return res.json([]);
+      }
+      const clients = await storage.searchClients(query);
+      res.json(clients);
+    } catch (error) {
+      console.error("Error searching clients:", error);
+      res.status(500).json({ error: "Failed to search clients" });
+    }
+  });
+
+  // Update client status based on active engagements
+  app.post("/api/clients/:id/update-status", async (req: Request, res: Response) => {
+    try {
+      const client = await storage.updateClientStatus(req.params.id);
+      if (!client) {
+        return res.status(404).json({ error: "Client not found" });
+      }
+      res.json(client);
+    } catch (error) {
+      console.error("Error updating client status:", error);
+      res.status(500).json({ error: "Failed to update client status" });
     }
   });
 

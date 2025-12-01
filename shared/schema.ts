@@ -62,7 +62,8 @@ export const engagementStatusEnum = z.enum([
   "tentative",
   "in_progress",
   "completed",
-  "cancelled"
+  "cancelled",
+  "archived"
 ]);
 export type EngagementStatus = z.infer<typeof engagementStatusEnum>;
 
@@ -470,3 +471,44 @@ export const insertEngagementCostSchema = createInsertSchema(engagementCosts).om
 
 export type InsertEngagementCost = z.infer<typeof insertEngagementCostSchema>;
 export type EngagementCost = typeof engagementCosts.$inferSelect;
+
+// Attendees for training sessions
+export const attendees = pgTable("attendees", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  engagementId: varchar("engagement_id").notNull().references(() => engagements.id),
+  name: text("name").notNull(),
+  email: text("email"),
+  position: text("position"),
+  status: text("status").notNull().default("registered"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertAttendeeSchema = createInsertSchema(attendees).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertAttendee = z.infer<typeof insertAttendeeSchema>;
+export type Attendee = typeof attendees.$inferSelect;
+
+// Configurable cost categories
+export const costCategories = pgTable("cost_categories", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+  isActive: boolean("is_active").default(true),
+  createdById: varchar("created_by_id").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertCostCategorySchema = createInsertSchema(costCategories).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertCostCategory = z.infer<typeof insertCostCategorySchema>;
+export type CostCategory = typeof costCategories.$inferSelect;

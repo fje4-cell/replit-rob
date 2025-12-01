@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,6 +7,24 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -14,10 +33,62 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Shield, Bell, Building, Lock, Save, LayoutDashboard, DollarSign } from "lucide-react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Shield, Bell, Building, Lock, Save, LayoutDashboard, DollarSign, Plus, Edit, Trash2 } from "lucide-react";
+import type { CostCategory } from "@shared/schema";
 
 export default function Settings() {
   const { toast } = useToast();
+  const [addCategoryDialogOpen, setAddCategoryDialogOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<CostCategory | null>(null);
+  const [newCategory, setNewCategory] = useState({ name: "", description: "" });
+  
+  const { data: costCategories = [] } = useQuery<CostCategory[]>({
+    queryKey: ['/api/cost-categories'],
+  });
+
+  const createCategoryMutation = useMutation({
+    mutationFn: async (data: { name: string; description: string }) => {
+      return apiRequest('POST', '/api/cost-categories', data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/cost-categories'] });
+      setAddCategoryDialogOpen(false);
+      setNewCategory({ name: "", description: "" });
+      toast({ title: "Category Created", description: "Cost category has been created." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create category.", variant: "destructive" });
+    },
+  });
+
+  const updateCategoryMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: Partial<CostCategory> }) => {
+      return apiRequest('PUT', `/api/cost-categories/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/cost-categories'] });
+      setEditingCategory(null);
+      toast({ title: "Category Updated", description: "Cost category has been updated." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update category.", variant: "destructive" });
+    },
+  });
+
+  const deleteCategoryMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest('DELETE', `/api/cost-categories/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/cost-categories'] });
+      toast({ title: "Category Deleted", description: "Cost category has been removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete category.", variant: "destructive" });
+    },
+  });
+
   const [settings, setSettings] = useState({
     companyName: "Training Solutions Inc.",
     companyEmail: "info@trainingsolutions.com",
@@ -65,6 +136,10 @@ export default function Settings() {
           <TabsTrigger value="notifications" data-testid="tab-notifications">
             <Bell className="h-4 w-4 mr-2" />
             Notifications
+          </TabsTrigger>
+          <TabsTrigger value="cost-categories" data-testid="tab-cost-categories">
+            <DollarSign className="h-4 w-4 mr-2" />
+            Cost Categories
           </TabsTrigger>
         </TabsList>
 
@@ -382,6 +457,127 @@ export default function Settings() {
                   data-testid="switch-email-notifications"
                 />
               </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="cost-categories" className="mt-6 space-y-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+              <div>
+                <CardTitle className="text-lg">Cost Categories</CardTitle>
+                <CardDescription>
+                  Manage cost categories used for engagement invoicing
+                </CardDescription>
+              </div>
+              <Dialog open={addCategoryDialogOpen} onOpenChange={setAddCategoryDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button size="sm" data-testid="button-add-category">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Category
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Add Cost Category</DialogTitle>
+                    <DialogDescription>
+                      Create a new cost category for engagement tracking.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="category-name">Name *</Label>
+                      <Input
+                        id="category-name"
+                        data-testid="input-category-name"
+                        placeholder="e.g., Training Fees, Travel, Materials"
+                        value={newCategory.name}
+                        onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="category-description">Description</Label>
+                      <Input
+                        id="category-description"
+                        data-testid="input-category-description"
+                        placeholder="Optional description"
+                        value={newCategory.description}
+                        onChange={(e) => setNewCategory({ ...newCategory, description: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setAddCategoryDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button 
+                      onClick={() => createCategoryMutation.mutate(newCategory)}
+                      disabled={createCategoryMutation.isPending || !newCategory.name.trim()}
+                    >
+                      {createCategoryMutation.isPending ? "Creating..." : "Create Category"}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </CardHeader>
+            <CardContent>
+              {costCategories.length === 0 ? (
+                <div className="text-center py-8">
+                  <DollarSign className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                  <p className="text-sm text-muted-foreground">
+                    No cost categories yet. Add your first category to get started.
+                  </p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {costCategories.map((category) => (
+                      <TableRow key={category.id} data-testid={`row-category-${category.id}`}>
+                        <TableCell className="font-medium">{category.name}</TableCell>
+                        <TableCell>{category.description || <span className="text-muted-foreground">-</span>}</TableCell>
+                        <TableCell>
+                          <Badge variant={category.isActive ? "default" : "secondary"}>
+                            {category.isActive ? "Active" : "Inactive"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex gap-1 justify-end">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => updateCategoryMutation.mutate({ 
+                                id: category.id, 
+                                data: { isActive: !category.isActive } 
+                              })}
+                              disabled={updateCategoryMutation.isPending}
+                              data-testid={`button-toggle-category-${category.id}`}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => deleteCategoryMutation.mutate(category.id)}
+                              disabled={deleteCategoryMutation.isPending}
+                              data-testid={`button-delete-category-${category.id}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

@@ -29,7 +29,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
-import { Plus, Search, MoreHorizontal, Building2, Users, FileText, ExternalLink } from "lucide-react";
+import { Plus, Search, MoreHorizontal, Building2, Users, FileText, ExternalLink, AlertTriangle } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -49,6 +53,15 @@ export default function Clients() {
 
   const { data: clients = [], isLoading } = useQuery<Client[]>({
     queryKey: ['/api/clients'],
+  });
+
+  const potentialDuplicates = clients.filter((client) => {
+    if (!newClient.name.trim()) return false;
+    const newName = newClient.name.toLowerCase().trim();
+    const existingName = client.name.toLowerCase().trim();
+    return existingName === newName || 
+           existingName.includes(newName) || 
+           newName.includes(existingName);
   });
 
   const createClientMutation = useMutation({
@@ -86,7 +99,7 @@ export default function Clients() {
     return true;
   });
 
-  const activeClients = clients.filter((c) => c.status === "active");
+  const activeClients = clients.filter((c) => c.isActive);
 
   const handleAddClient = () => {
     if (!newClient.name) {
@@ -130,6 +143,14 @@ export default function Clients() {
                   onChange={(e) => setNewClient({ ...newClient, name: e.target.value })}
                   data-testid="input-client-name"
                 />
+                {potentialDuplicates.length > 0 && (
+                  <Alert variant="destructive" className="mt-2">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertDescription>
+                      Potential duplicate detected: {potentialDuplicates.map(c => c.name).join(", ")}
+                    </AlertDescription>
+                  </Alert>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -224,7 +245,7 @@ export default function Clients() {
               <div>
                 <span className="text-sm text-muted-foreground">Inactive Clients</span>
                 <div className="text-2xl font-bold" data-testid="stat-inactive-clients">
-                  {isLoading ? <Skeleton className="h-8 w-12" /> : clients.filter((c) => c.status === "inactive").length}
+                  {isLoading ? <Skeleton className="h-8 w-12" /> : clients.filter((c) => !c.isActive).length}
                 </div>
               </div>
               <div className="p-3 rounded-full bg-muted">
@@ -292,9 +313,9 @@ export default function Clients() {
                     <TableCell>{client.contactPhone || "-"}</TableCell>
                     <TableCell>
                       <Badge
-                        variant={client.status === "active" ? "default" : "secondary"}
+                        variant={client.isActive ? "default" : "secondary"}
                       >
-                        {client.status}
+                        {client.isActive ? "Active" : "Inactive"}
                       </Badge>
                     </TableCell>
                     <TableCell>

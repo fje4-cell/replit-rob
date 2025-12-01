@@ -65,12 +65,16 @@ import {
   Phone,
   Trash2,
   Sparkles,
+  Upload,
+  UserPlus,
+  Archive,
+  XCircle,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MaterialsChecklist } from "@/components/MaterialsChecklist";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Engagement, Client, User, Communication, EngagementCost, EngagementDocument, ScheduledEvent, ChecklistItem } from "@shared/schema";
+import type { Engagement, Client, User, Communication, EngagementCost, EngagementDocument, ScheduledEvent, ChecklistItem, Attendee } from "@shared/schema";
 
 type EngagementWithRelations = Engagement & { client?: Client; manager?: User };
 
@@ -98,6 +102,7 @@ const engagementStatusLabels: Record<string, { label: string; description: strin
   in_progress: { label: "In Progress", description: "Training is underway" },
   completed: { label: "Completed", description: "Training completed" },
   cancelled: { label: "Cancelled", description: "Engagement cancelled" },
+  archived: { label: "Archived", description: "Moved to archive" },
 };
 
 const costCategories = [
@@ -164,6 +169,10 @@ export default function RequestDetail() {
     isCustomized: false,
     customizationNotes: "",
   });
+  const [addAttendeeDialogOpen, setAddAttendeeDialogOpen] = useState(false);
+  const [newAttendee, setNewAttendee] = useState({ name: "", email: "", position: "" });
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importData, setImportData] = useState("");
 
   const { data: engagement, isLoading } = useQuery<EngagementWithRelations>({
     queryKey: ['/api/engagements', requestId],
@@ -192,6 +201,11 @@ export default function RequestDetail() {
 
   const { data: checklistItems = [] } = useQuery<ChecklistItem[]>({
     queryKey: ['/api/engagements', requestId, 'checklist'],
+    enabled: !!requestId,
+  });
+
+  const { data: attendees = [] } = useQuery<Attendee[]>({
+    queryKey: ['/api/engagements', requestId, 'attendees'],
     enabled: !!requestId,
   });
 
@@ -356,6 +370,49 @@ export default function RequestDetail() {
     },
   });
 
+  const createAttendeeMutation = useMutation({
+    mutationFn: async (data: typeof newAttendee) => {
+      return apiRequest('POST', `/api/engagements/${requestId}/attendees`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'attendees'] });
+      setAddAttendeeDialogOpen(false);
+      setNewAttendee({ name: "", email: "", position: "" });
+      toast({ title: "Attendee Added", description: "Attendee has been added to this engagement." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add attendee.", variant: "destructive" });
+    },
+  });
+
+  const createAttendeesBulkMutation = useMutation({
+    mutationFn: async (attendeeList: Array<{ name: string; email?: string; position?: string }>) => {
+      return apiRequest('POST', `/api/engagements/${requestId}/attendees/bulk`, { attendees: attendeeList });
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'attendees'] });
+      setImportDialogOpen(false);
+      setImportData("");
+      toast({ title: "Attendees Imported", description: `${data?.length || 0} attendees have been imported.` });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to import attendees.", variant: "destructive" });
+    },
+  });
+
+  const deleteAttendeeMutation = useMutation({
+    mutationFn: async (attendeeId: string) => {
+      return apiRequest('DELETE', `/api/attendees/${attendeeId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'attendees'] });
+      toast({ title: "Attendee Removed", description: "Attendee has been removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to remove attendee.", variant: "destructive" });
+    },
+  });
+
   const handleAddDocument = () => {
     createDocumentMutation.mutate(newDoc);
   };
@@ -369,6 +426,38 @@ export default function RequestDetail() {
 
   const handleCustomizationToggle = (checked: boolean) => {
     updateEngagementMutation.mutate({ isCustomized: checked });
+  };
+
+  const handleAddAttendee = () => {
+    if (!newAttendee.name.trim()) {
+      toast({ title: "Error", description: "Attendee name is required.", variant: "destructive" });
+      return;
+    }
+    createAttendeeMutation.mutate(newAttendee);
+  };
+
+  const handleImportAttendees = () => {
+    const lines = importData.trim().split('\n').filter(line => line.trim());
+    if (lines.length === 0) {
+      toast({ title: "Error", description: "No data to import.", variant: "destructive" });
+      return;
+    }
+
+    const attendeeList = lines.map(line => {
+      const parts = line.split(/[,\t]/).map(p => p.trim());
+      return {
+        name: parts[0] || "",
+        email: parts[1] || undefined,
+        position: parts[2] || undefined,
+      };
+    }).filter(a => a.name);
+
+    if (attendeeList.length === 0) {
+      toast({ title: "Error", description: "No valid attendees found in the data.", variant: "destructive" });
+      return;
+    }
+
+    createAttendeesBulkMutation.mutate(attendeeList);
   };
 
   const getDueDateStatus = (dueDate: string | Date | null | undefined) => {
@@ -467,26 +556,60 @@ export default function RequestDetail() {
           </div>
           <h1 className="text-2xl font-semibold mt-1" data-testid="text-engagement-title">{engagement.title}</h1>
         </div>
-        <Button 
-          variant="outline" 
-          data-testid="button-edit-engagement"
-          onClick={() => {
-            setEditedEngagement({
-              title: engagement.title || "",
-              deliveryMode: engagement.deliveryMode || "virtual",
-              duration: engagement.duration || "",
-              participantCount: engagement.participantCount?.toString() || "",
-              objectives: engagement.objectives || "",
-              notes: engagement.notes || "",
-              isCustomized: engagement.isCustomized || false,
-              customizationNotes: engagement.customizationNotes || "",
-            });
-            setEditEngagementDialogOpen(true);
-          }}
-        >
-          <Edit className="h-4 w-4 mr-2" />
-          Edit
-        </Button>
+        <div className="flex gap-2">
+          <Button 
+            variant="outline" 
+            data-testid="button-edit-engagement"
+            onClick={() => {
+              setEditedEngagement({
+                title: engagement.title || "",
+                deliveryMode: engagement.deliveryMode || "virtual",
+                duration: engagement.duration || "",
+                participantCount: engagement.participantCount?.toString() || "",
+                objectives: engagement.objectives || "",
+                notes: engagement.notes || "",
+                isCustomized: engagement.isCustomized || false,
+                customizationNotes: engagement.customizationNotes || "",
+              });
+              setEditEngagementDialogOpen(true);
+            }}
+          >
+            <Edit className="h-4 w-4 mr-2" />
+            Edit
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="icon" data-testid="button-more-actions">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {engagement.status !== "cancelled" && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    updateEngagementMutation.mutate({ status: "cancelled" });
+                  }}
+                  className="text-destructive"
+                  data-testid="menu-item-cancel"
+                >
+                  <XCircle className="h-4 w-4 mr-2" />
+                  Cancel Engagement
+                </DropdownMenuItem>
+              )}
+              {engagement.status !== "archived" && (engagement.status === "completed" || engagement.status === "cancelled") && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    updateEngagementMutation.mutate({ status: "archived" });
+                  }}
+                  data-testid="menu-item-archive"
+                >
+                  <Archive className="h-4 w-4 mr-2" />
+                  Archive Engagement
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -671,6 +794,13 @@ export default function RequestDetail() {
               <TabsTrigger value="materials" data-testid="tab-materials">
                 <CheckCircle2 className="h-4 w-4 mr-2" />
                 Materials
+              </TabsTrigger>
+              <TabsTrigger value="attendees" data-testid="tab-attendees">
+                <Users className="h-4 w-4 mr-2" />
+                Attendees
+                {attendees.length > 0 && (
+                  <Badge variant="secondary" className="ml-2 text-xs">{attendees.length}</Badge>
+                )}
               </TabsTrigger>
             </TabsList>
 
@@ -1132,6 +1262,180 @@ export default function RequestDetail() {
                 onUpdateStatus={(id, status) => updateChecklistItemMutation.mutate({ id, status })}
                 onDeleteItem={(id) => deleteChecklistItemMutation.mutate(id)}
               />
+            </TabsContent>
+
+            <TabsContent value="attendees" className="mt-4">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                  <CardTitle className="text-base">Training Attendees</CardTitle>
+                  <div className="flex gap-2">
+                    <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button size="sm" variant="outline" data-testid="button-import-attendees">
+                          <Upload className="h-4 w-4 mr-1" />
+                          Import
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Import Attendees</DialogTitle>
+                          <DialogDescription>
+                            Paste data from Excel or CSV. Format: Name, Email, Position (one per line).
+                          </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="import-data">Paste Attendee Data</Label>
+                            <Textarea
+                              id="import-data"
+                              data-testid="input-import-data"
+                              placeholder="John Doe, john@example.com, Manager
+Jane Smith, jane@example.com, Developer"
+                              rows={8}
+                              value={importData}
+                              onChange={(e) => setImportData(e.target.value)}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                              Each line should contain: Name, Email (optional), Position (optional). 
+                              Separate fields with commas or tabs.
+                            </p>
+                          </div>
+                        </div>
+                        <DialogFooter>
+                          <Button variant="outline" onClick={() => setImportDialogOpen(false)}>
+                            Cancel
+                          </Button>
+                          <Button 
+                            onClick={handleImportAttendees}
+                            disabled={createAttendeesBulkMutation.isPending || !importData.trim()}
+                          >
+                            {createAttendeesBulkMutation.isPending ? "Importing..." : "Import Attendees"}
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                    <Dialog open={addAttendeeDialogOpen} onOpenChange={setAddAttendeeDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button size="sm" data-testid="button-add-attendee">
+                          <UserPlus className="h-4 w-4 mr-1" />
+                          Add Attendee
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Add Attendee</DialogTitle>
+                          <DialogDescription>
+                            Add a new attendee to this training engagement.
+                          </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="attendee-name">Name *</Label>
+                            <Input
+                              id="attendee-name"
+                              data-testid="input-attendee-name"
+                              placeholder="Full name"
+                              value={newAttendee.name}
+                              onChange={(e) => setNewAttendee({ ...newAttendee, name: e.target.value })}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="attendee-email">Email</Label>
+                            <Input
+                              id="attendee-email"
+                              data-testid="input-attendee-email"
+                              type="email"
+                              placeholder="email@example.com"
+                              value={newAttendee.email}
+                              onChange={(e) => setNewAttendee({ ...newAttendee, email: e.target.value })}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="attendee-position">Position</Label>
+                            <Input
+                              id="attendee-position"
+                              data-testid="input-attendee-position"
+                              placeholder="Job title or role"
+                              value={newAttendee.position}
+                              onChange={(e) => setNewAttendee({ ...newAttendee, position: e.target.value })}
+                            />
+                          </div>
+                        </div>
+                        <DialogFooter>
+                          <Button variant="outline" onClick={() => setAddAttendeeDialogOpen(false)}>
+                            Cancel
+                          </Button>
+                          <Button 
+                            onClick={handleAddAttendee}
+                            disabled={createAttendeeMutation.isPending || !newAttendee.name.trim()}
+                          >
+                            {createAttendeeMutation.isPending ? "Adding..." : "Add Attendee"}
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {attendees.length === 0 ? (
+                    <div className="text-center py-8">
+                      <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                      <p className="text-sm text-muted-foreground">
+                        No attendees registered yet. Add attendees individually or import from Excel/CSV.
+                      </p>
+                    </div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Email</TableHead>
+                          <TableHead>Position</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {attendees.map((attendee) => (
+                          <TableRow key={attendee.id} data-testid={`row-attendee-${attendee.id}`}>
+                            <TableCell className="font-medium">{attendee.name}</TableCell>
+                            <TableCell>
+                              {attendee.email ? (
+                                <a 
+                                  href={`mailto:${attendee.email}`} 
+                                  className="text-primary hover:underline flex items-center gap-1"
+                                >
+                                  <Mail className="h-3 w-3" />
+                                  {attendee.email}
+                                </a>
+                              ) : (
+                                <span className="text-muted-foreground">-</span>
+                              )}
+                            </TableCell>
+                            <TableCell>{attendee.position || <span className="text-muted-foreground">-</span>}</TableCell>
+                            <TableCell>
+                              <Badge variant={attendee.status === "registered" ? "secondary" : "default"}>
+                                {attendee.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => deleteAttendeeMutation.mutate(attendee.id)}
+                                disabled={deleteAttendeeMutation.isPending}
+                                data-testid={`button-delete-attendee-${attendee.id}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
             </TabsContent>
           </Tabs>
         </div>
