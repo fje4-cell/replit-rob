@@ -10,6 +10,7 @@ import {
   engagementDocuments,
   trainerAvailability,
   engagementCosts,
+  checklistItems,
   type User,
   type InsertUser,
   type Client,
@@ -28,6 +29,8 @@ import {
   type InsertTrainerAvailability,
   type EngagementCost,
   type InsertEngagementCost,
+  type ChecklistItem,
+  type InsertChecklistItem,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -78,6 +81,11 @@ export interface IStorage {
   getTrainerAvailabilityInRange(trainerId: string, startDate: Date, endDate: Date): Promise<TrainerAvailability[]>;
   createTrainerAvailability(availability: InsertTrainerAvailability): Promise<TrainerAvailability>;
   deleteTrainerAvailability(id: string): Promise<boolean>;
+
+  getChecklistItems(engagementId: string): Promise<ChecklistItem[]>;
+  createChecklistItem(item: InsertChecklistItem): Promise<ChecklistItem>;
+  updateChecklistItem(id: string, item: Partial<InsertChecklistItem>): Promise<ChecklistItem | undefined>;
+  deleteChecklistItem(id: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -389,6 +397,33 @@ export class DatabaseStorage implements IStorage {
 
   async deleteTrainerAvailability(id: string): Promise<boolean> {
     const result = await db.delete(trainerAvailability).where(eq(trainerAvailability.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getChecklistItems(engagementId: string): Promise<ChecklistItem[]> {
+    return db
+      .select()
+      .from(checklistItems)
+      .where(eq(checklistItems.engagementId, engagementId))
+      .orderBy(desc(checklistItems.createdAt));
+  }
+
+  async createChecklistItem(item: InsertChecklistItem): Promise<ChecklistItem> {
+    const [checklistItem] = await db.insert(checklistItems).values(item).returning();
+    return checklistItem;
+  }
+
+  async updateChecklistItem(id: string, updateData: Partial<InsertChecklistItem>): Promise<ChecklistItem | undefined> {
+    const [item] = await db
+      .update(checklistItems)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(checklistItems.id, id))
+      .returning();
+    return item;
+  }
+
+  async deleteChecklistItem(id: string): Promise<boolean> {
+    const result = await db.delete(checklistItems).where(eq(checklistItems.id, id)).returning();
     return result.length > 0;
   }
 }

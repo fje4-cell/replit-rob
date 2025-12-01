@@ -18,6 +18,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -40,6 +41,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   ArrowLeft,
   Building2,
@@ -68,7 +70,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { MaterialsChecklist } from "@/components/MaterialsChecklist";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Engagement, Client, User, Communication, EngagementCost, EngagementDocument } from "@shared/schema";
+import type { Engagement, Client, User, Communication, EngagementCost, EngagementDocument, ScheduledEvent, ChecklistItem } from "@shared/schema";
 
 type EngagementWithRelations = Engagement & { client?: Client; manager?: User };
 
@@ -140,6 +142,28 @@ export default function RequestDetail() {
   const [newCost, setNewCost] = useState({ description: "", category: "training", amount: "", quantity: "1", notes: "" });
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState("");
+  const [addSessionDialogOpen, setAddSessionDialogOpen] = useState(false);
+  const [newSession, setNewSession] = useState({ title: "", date: "", startTime: "09:00", endTime: "17:00", mode: "virtual", location: "" });
+  const [editDatesDialogOpen, setEditDatesDialogOpen] = useState(false);
+  const [editEngagementDialogOpen, setEditEngagementDialogOpen] = useState(false);
+  const [editedDates, setEditedDates] = useState({
+    scopingCallDate: "",
+    proposalDueDate: "",
+    sowDueDate: "",
+    curriculumDueDate: "",
+    materialsDueDate: "",
+    runOfShowDueDate: "",
+  });
+  const [editedEngagement, setEditedEngagement] = useState({
+    title: "",
+    deliveryMode: "",
+    duration: "",
+    participantCount: "",
+    objectives: "",
+    notes: "",
+    isCustomized: false,
+    customizationNotes: "",
+  });
 
   const { data: engagement, isLoading } = useQuery<EngagementWithRelations>({
     queryKey: ['/api/engagements', requestId],
@@ -158,6 +182,16 @@ export default function RequestDetail() {
 
   const { data: documents = [] } = useQuery<EngagementDocument[]>({
     queryKey: ['/api/engagements', requestId, 'documents'],
+    enabled: !!requestId,
+  });
+
+  const { data: scheduledEvents = [] } = useQuery<ScheduledEvent[]>({
+    queryKey: ['/api/engagements', requestId, 'events'],
+    enabled: !!requestId,
+  });
+
+  const { data: checklistItems = [] } = useQuery<ChecklistItem[]>({
+    queryKey: ['/api/engagements', requestId, 'checklist'],
     enabled: !!requestId,
   });
 
@@ -246,6 +280,66 @@ export default function RequestDetail() {
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to delete document.", variant: "destructive" });
+    },
+  });
+
+  const createSessionMutation = useMutation({
+    mutationFn: async (data: typeof newSession) => {
+      return apiRequest('POST', `/api/engagements/${requestId}/events`, {
+        title: data.title || engagement?.title || "Training Session",
+        date: data.date,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        mode: data.mode,
+        location: data.location,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'events'] });
+      setAddSessionDialogOpen(false);
+      setNewSession({ title: "", date: "", startTime: "09:00", endTime: "17:00", mode: "virtual", location: "" });
+      toast({ title: "Session Added", description: "Training session has been scheduled." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add session.", variant: "destructive" });
+    },
+  });
+
+  const createChecklistItemMutation = useMutation({
+    mutationFn: async (data: { name: string; category: string; status: string; comments?: string }) => {
+      return apiRequest('POST', `/api/engagements/${requestId}/checklist`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'checklist'] });
+      toast({ title: "Item Added", description: "Checklist item has been added." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add item.", variant: "destructive" });
+    },
+  });
+
+  const updateChecklistItemMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      return apiRequest('PUT', `/api/checklist/${id}`, { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'checklist'] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update item.", variant: "destructive" });
+    },
+  });
+
+  const deleteChecklistItemMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest('DELETE', `/api/checklist/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'checklist'] });
+      toast({ title: "Item Deleted", description: "Checklist item has been removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete item.", variant: "destructive" });
     },
   });
 
@@ -373,7 +467,23 @@ export default function RequestDetail() {
           </div>
           <h1 className="text-2xl font-semibold mt-1" data-testid="text-engagement-title">{engagement.title}</h1>
         </div>
-        <Button variant="outline" data-testid="button-edit-engagement">
+        <Button 
+          variant="outline" 
+          data-testid="button-edit-engagement"
+          onClick={() => {
+            setEditedEngagement({
+              title: engagement.title || "",
+              deliveryMode: engagement.deliveryMode || "virtual",
+              duration: engagement.duration || "",
+              participantCount: engagement.participantCount?.toString() || "",
+              objectives: engagement.objectives || "",
+              notes: engagement.notes || "",
+              isCustomized: engagement.isCustomized || false,
+              customizationNotes: engagement.customizationNotes || "",
+            });
+            setEditEngagementDialogOpen(true);
+          }}
+        >
           <Edit className="h-4 w-4 mr-2" />
           Edit
         </Button>
@@ -487,20 +597,35 @@ export default function RequestDetail() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle className="text-lg">Key Dates & Deliverables</CardTitle>
-              <Button variant="outline" size="sm" data-testid="button-edit-dates">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                data-testid="button-edit-dates"
+                onClick={() => {
+                  setEditedDates({
+                    scopingCallDate: engagement.scopingCallDate ? new Date(engagement.scopingCallDate).toISOString().split('T')[0] : "",
+                    proposalDueDate: engagement.proposalDueDate ? new Date(engagement.proposalDueDate).toISOString().split('T')[0] : "",
+                    sowDueDate: engagement.sowDueDate ? new Date(engagement.sowDueDate).toISOString().split('T')[0] : "",
+                    curriculumDueDate: (engagement as any).curriculumDueDate ? new Date((engagement as any).curriculumDueDate).toISOString().split('T')[0] : "",
+                    materialsDueDate: engagement.materialsDueDate ? new Date(engagement.materialsDueDate).toISOString().split('T')[0] : "",
+                    runOfShowDueDate: engagement.runOfShowDueDate ? new Date(engagement.runOfShowDueDate).toISOString().split('T')[0] : "",
+                  });
+                  setEditDatesDialogOpen(true);
+                }}
+              >
                 <Edit className="h-4 w-4 mr-1" />
                 Edit Dates
               </Button>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 {[
                   { label: "Scoping Call", date: engagement.scopingCallDate },
                   { label: "Proposal Due", date: engagement.proposalDueDate },
                   { label: "SOW Due", date: engagement.sowDueDate },
-                  { label: "Outline Due", date: engagement.outlineDueDate },
-                  { label: "Materials Due", date: engagement.materialsDueDate },
                   { label: "Run of Show Due", date: engagement.runOfShowDueDate },
+                  { label: "Curriculum Due", date: (engagement as any).curriculumDueDate },
+                  { label: "Materials Due", date: engagement.materialsDueDate },
                 ].map((item) => {
                   const dateStatus = getDueDateStatus(item.date);
                   const StatusIcon = dateStatus.icon;
@@ -711,15 +836,42 @@ export default function RequestDetail() {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
                   <CardTitle className="text-base">Scheduled Sessions</CardTitle>
-                  <Button size="sm" data-testid="button-add-session">
+                  <Button size="sm" data-testid="button-add-session" onClick={() => setAddSessionDialogOpen(true)}>
                     <Plus className="h-4 w-4 mr-1" />
                     Add Session
                   </Button>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-sm text-muted-foreground text-center py-8">
-                    No sessions scheduled yet
-                  </p>
+                  {scheduledEvents.length === 0 ? (
+                    <p className="text-sm text-muted-foreground text-center py-8">
+                      No sessions scheduled yet
+                    </p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Date</TableHead>
+                          <TableHead>Time</TableHead>
+                          <TableHead>Title</TableHead>
+                          <TableHead>Mode</TableHead>
+                          <TableHead>Location</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {scheduledEvents.map((event) => (
+                          <TableRow key={event.id} data-testid={`row-session-${event.id}`}>
+                            <TableCell>{new Date(event.date).toLocaleDateString()}</TableCell>
+                            <TableCell>{event.startTime} - {event.endTime}</TableCell>
+                            <TableCell className="font-medium">{event.title}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline">{event.mode}</Badge>
+                            </TableCell>
+                            <TableCell>{event.location || "-"}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
                 </CardContent>
               </Card>
             </TabsContent>
@@ -975,15 +1127,315 @@ export default function RequestDetail() {
 
             <TabsContent value="materials" className="mt-4">
               <MaterialsChecklist
-                items={[]}
-                onAddItem={(item) => console.log("Add item:", item)}
-                onUpdateStatus={(id, status) => console.log("Update:", id, status)}
-                onDeleteItem={(id) => console.log("Delete:", id)}
+                items={checklistItems}
+                onAddItem={(item) => createChecklistItemMutation.mutate(item)}
+                onUpdateStatus={(id, status) => updateChecklistItemMutation.mutate({ id, status })}
+                onDeleteItem={(id) => deleteChecklistItemMutation.mutate(id)}
               />
             </TabsContent>
           </Tabs>
         </div>
       </div>
+
+      <Dialog open={addSessionDialogOpen} onOpenChange={setAddSessionDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Training Session</DialogTitle>
+            <DialogDescription>Schedule a new training session for this engagement.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="session-title">Session Title</Label>
+              <Input
+                id="session-title"
+                data-testid="input-session-title"
+                value={newSession.title}
+                onChange={(e) => setNewSession({ ...newSession, title: e.target.value })}
+                placeholder={engagement?.title || "Training Session"}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="session-date">Date</Label>
+              <Input
+                id="session-date"
+                data-testid="input-session-date"
+                type="date"
+                value={newSession.date}
+                onChange={(e) => setNewSession({ ...newSession, date: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="session-start">Start Time</Label>
+                <Input
+                  id="session-start"
+                  data-testid="input-session-start"
+                  type="time"
+                  value={newSession.startTime}
+                  onChange={(e) => setNewSession({ ...newSession, startTime: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="session-end">End Time</Label>
+                <Input
+                  id="session-end"
+                  data-testid="input-session-end"
+                  type="time"
+                  value={newSession.endTime}
+                  onChange={(e) => setNewSession({ ...newSession, endTime: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="session-mode">Delivery Mode</Label>
+              <Select value={newSession.mode} onValueChange={(v) => setNewSession({ ...newSession, mode: v })}>
+                <SelectTrigger data-testid="select-session-mode">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="virtual">Virtual</SelectItem>
+                  <SelectItem value="in-person">In-Person</SelectItem>
+                  <SelectItem value="hybrid">Hybrid</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="session-location">Location</Label>
+              <Input
+                id="session-location"
+                data-testid="input-session-location"
+                value={newSession.location}
+                onChange={(e) => setNewSession({ ...newSession, location: e.target.value })}
+                placeholder={newSession.mode === "virtual" ? "Zoom/Teams link" : "Physical address"}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddSessionDialogOpen(false)}>Cancel</Button>
+            <Button
+              data-testid="button-save-session"
+              onClick={() => createSessionMutation.mutate(newSession)}
+              disabled={!newSession.date || createSessionMutation.isPending}
+            >
+              {createSessionMutation.isPending ? "Adding..." : "Add Session"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editDatesDialogOpen} onOpenChange={setEditDatesDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Key Dates</DialogTitle>
+            <DialogDescription>Update important milestone dates for this engagement.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="date-scoping">Scoping Call</Label>
+                <Input
+                  id="date-scoping"
+                  data-testid="input-scoping-date"
+                  type="date"
+                  value={editedDates.scopingCallDate}
+                  onChange={(e) => setEditedDates({ ...editedDates, scopingCallDate: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="date-proposal">Proposal Due</Label>
+                <Input
+                  id="date-proposal"
+                  data-testid="input-proposal-date"
+                  type="date"
+                  value={editedDates.proposalDueDate}
+                  onChange={(e) => setEditedDates({ ...editedDates, proposalDueDate: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="date-sow">SOW Due</Label>
+                <Input
+                  id="date-sow"
+                  data-testid="input-sow-date"
+                  type="date"
+                  value={editedDates.sowDueDate}
+                  onChange={(e) => setEditedDates({ ...editedDates, sowDueDate: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="date-ros">Run of Show Due</Label>
+                <Input
+                  id="date-ros"
+                  data-testid="input-ros-date"
+                  type="date"
+                  value={editedDates.runOfShowDueDate}
+                  onChange={(e) => setEditedDates({ ...editedDates, runOfShowDueDate: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="date-curriculum">Curriculum Due</Label>
+                <Input
+                  id="date-curriculum"
+                  data-testid="input-curriculum-date"
+                  type="date"
+                  value={editedDates.curriculumDueDate}
+                  onChange={(e) => setEditedDates({ ...editedDates, curriculumDueDate: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="date-materials">Materials Due</Label>
+                <Input
+                  id="date-materials"
+                  data-testid="input-materials-date"
+                  type="date"
+                  value={editedDates.materialsDueDate}
+                  onChange={(e) => setEditedDates({ ...editedDates, materialsDueDate: e.target.value })}
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDatesDialogOpen(false)}>Cancel</Button>
+            <Button
+              data-testid="button-save-dates"
+              onClick={() => {
+                const updates: Partial<Engagement> = {};
+                if (editedDates.scopingCallDate) updates.scopingCallDate = new Date(editedDates.scopingCallDate);
+                if (editedDates.proposalDueDate) updates.proposalDueDate = new Date(editedDates.proposalDueDate);
+                if (editedDates.sowDueDate) updates.sowDueDate = new Date(editedDates.sowDueDate);
+                if (editedDates.materialsDueDate) updates.materialsDueDate = new Date(editedDates.materialsDueDate);
+                if (editedDates.runOfShowDueDate) updates.runOfShowDueDate = new Date(editedDates.runOfShowDueDate);
+                if (editedDates.curriculumDueDate) (updates as any).curriculumDueDate = new Date(editedDates.curriculumDueDate);
+                updateEngagementMutation.mutate(updates, {
+                  onSuccess: () => setEditDatesDialogOpen(false),
+                });
+              }}
+              disabled={updateEngagementMutation.isPending}
+            >
+              {updateEngagementMutation.isPending ? "Saving..." : "Save Dates"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editEngagementDialogOpen} onOpenChange={setEditEngagementDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Engagement</DialogTitle>
+            <DialogDescription>Update engagement details and requirements.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 max-h-[60vh] overflow-y-auto">
+            <div className="space-y-2">
+              <Label htmlFor="eng-title">Title</Label>
+              <Input
+                id="eng-title"
+                data-testid="input-eng-title"
+                value={editedEngagement.title}
+                onChange={(e) => setEditedEngagement({ ...editedEngagement, title: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="eng-mode">Delivery Mode</Label>
+                <Select value={editedEngagement.deliveryMode} onValueChange={(v) => setEditedEngagement({ ...editedEngagement, deliveryMode: v })}>
+                  <SelectTrigger data-testid="select-eng-mode">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="virtual">Virtual</SelectItem>
+                    <SelectItem value="in-person">In-Person</SelectItem>
+                    <SelectItem value="hybrid">Hybrid</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="eng-duration">Duration</Label>
+                <Input
+                  id="eng-duration"
+                  data-testid="input-eng-duration"
+                  value={editedEngagement.duration}
+                  onChange={(e) => setEditedEngagement({ ...editedEngagement, duration: e.target.value })}
+                  placeholder="e.g., 2 days, 4 hours"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="eng-participants">Participant Count</Label>
+              <Input
+                id="eng-participants"
+                data-testid="input-eng-participants"
+                type="number"
+                value={editedEngagement.participantCount}
+                onChange={(e) => setEditedEngagement({ ...editedEngagement, participantCount: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="eng-objectives">Objectives</Label>
+              <Textarea
+                id="eng-objectives"
+                data-testid="input-eng-objectives"
+                value={editedEngagement.objectives}
+                onChange={(e) => setEditedEngagement({ ...editedEngagement, objectives: e.target.value })}
+                rows={3}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="eng-notes">Notes</Label>
+              <Textarea
+                id="eng-notes"
+                data-testid="input-eng-notes"
+                value={editedEngagement.notes}
+                onChange={(e) => setEditedEngagement({ ...editedEngagement, notes: e.target.value })}
+                rows={2}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="eng-customized"
+                data-testid="checkbox-eng-customized"
+                checked={editedEngagement.isCustomized}
+                onCheckedChange={(checked) => setEditedEngagement({ ...editedEngagement, isCustomized: !!checked })}
+              />
+              <Label htmlFor="eng-customized">Customized Training</Label>
+            </div>
+            {editedEngagement.isCustomized && (
+              <div className="space-y-2">
+                <Label htmlFor="eng-custom-notes">Customization Notes</Label>
+                <Textarea
+                  id="eng-custom-notes"
+                  data-testid="input-eng-custom-notes"
+                  value={editedEngagement.customizationNotes}
+                  onChange={(e) => setEditedEngagement({ ...editedEngagement, customizationNotes: e.target.value })}
+                  rows={2}
+                />
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditEngagementDialogOpen(false)}>Cancel</Button>
+            <Button
+              data-testid="button-save-engagement"
+              onClick={() => {
+                const updates: Partial<Engagement> = {
+                  title: editedEngagement.title,
+                  deliveryMode: editedEngagement.deliveryMode,
+                  duration: editedEngagement.duration,
+                  participantCount: editedEngagement.participantCount ? parseInt(editedEngagement.participantCount) : undefined,
+                  objectives: editedEngagement.objectives,
+                  notes: editedEngagement.notes,
+                  isCustomized: editedEngagement.isCustomized,
+                  customizationNotes: editedEngagement.customizationNotes,
+                };
+                updateEngagementMutation.mutate(updates, {
+                  onSuccess: () => setEditEngagementDialogOpen(false),
+                });
+              }}
+              disabled={updateEngagementMutation.isPending}
+            >
+              {updateEngagementMutation.isPending ? "Saving..." : "Save Changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

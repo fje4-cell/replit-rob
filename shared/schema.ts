@@ -90,7 +90,7 @@ export const engagements = pgTable("engagements", {
   trainerId: varchar("trainer_id").references(() => users.id),
   proposalDueDate: timestamp("proposal_due_date"),
   sowDueDate: timestamp("sow_due_date"),
-  outlineDueDate: timestamp("outline_due_date"),
+  curriculumDueDate: timestamp("curriculum_due_date"),
   materialsDueDate: timestamp("materials_due_date"),
   runOfShowDueDate: timestamp("run_of_show_due_date"),
   scopingCallDate: timestamp("scoping_call_date"),
@@ -303,6 +303,33 @@ export const insertSurveyResponseSchema = createInsertSchema(surveyResponses).om
 
 export type InsertSurveyResponse = z.infer<typeof insertSurveyResponseSchema>;
 export type SurveyResponse = typeof surveyResponses.$inferSelect;
+
+export const checklistItemStatusEnum = z.enum(["not_started", "ordered", "shipped", "completed"]);
+export type ChecklistItemStatus = z.infer<typeof checklistItemStatusEnum>;
+
+export const checklistItemCategoryEnum = z.enum(["materials", "logistics", "shipping", "print", "other"]);
+export type ChecklistItemCategory = z.infer<typeof checklistItemCategoryEnum>;
+
+export const checklistItems = pgTable("checklist_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  engagementId: varchar("engagement_id").notNull().references(() => engagements.id),
+  name: text("name").notNull(),
+  category: text("category").notNull().default("materials"),
+  status: text("status").notNull().default("not_started"),
+  comments: text("comments"),
+  updatedById: varchar("updated_by_id").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertChecklistItemSchema = createInsertSchema(checklistItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertChecklistItem = z.infer<typeof insertChecklistItemSchema>;
+export type ChecklistItem = typeof checklistItems.$inferSelect;
 
 export const improvementItems = pgTable("improvement_items", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

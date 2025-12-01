@@ -9,6 +9,8 @@ import {
   insertEngagementCostSchema,
   insertEngagementDocumentSchema,
   insertTrainerAvailabilitySchema,
+  insertScheduledEventSchema,
+  insertChecklistItemSchema,
 } from "@shared/schema";
 import { z } from "zod";
 
@@ -131,7 +133,18 @@ export async function registerRoutes(
 
   app.put("/api/engagements/:id", async (req: Request, res: Response) => {
     try {
-      const engagement = await storage.updateEngagement(req.params.id, req.body);
+      const dateFields = [
+        'scopingCallDate', 'proposalDueDate', 'sowDueDate', 'outlineDueDate',
+        'materialsDueDate', 'runOfShowDueDate', 'curriculumDueDate',
+        'preferredStartDate', 'preferredEndDate', 'confirmedDate'
+      ];
+      const processedBody = { ...req.body };
+      for (const field of dateFields) {
+        if (processedBody[field] && typeof processedBody[field] === 'string') {
+          processedBody[field] = new Date(processedBody[field]);
+        }
+      }
+      const engagement = await storage.updateEngagement(req.params.id, processedBody);
       if (!engagement) {
         return res.status(404).json({ error: "Engagement not found" });
       }
@@ -173,6 +186,79 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching engagement events:", error);
       res.status(500).json({ error: "Failed to fetch engagement events" });
+    }
+  });
+
+  app.post("/api/engagements/:engagementId/events", async (req: Request, res: Response) => {
+    try {
+      const body = {
+        ...req.body,
+        engagementId: req.params.engagementId,
+        date: req.body.date ? new Date(req.body.date) : undefined,
+      };
+      const parsed = insertScheduledEventSchema.safeParse(body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid event data", details: parsed.error.errors });
+      }
+      const event = await storage.createScheduledEvent(parsed.data);
+      res.status(201).json(event);
+    } catch (error) {
+      console.error("Error creating scheduled event:", error);
+      res.status(500).json({ error: "Failed to create scheduled event" });
+    }
+  });
+
+  // Checklist Items API
+  app.get("/api/engagements/:engagementId/checklist", async (req: Request, res: Response) => {
+    try {
+      const items = await storage.getChecklistItems(req.params.engagementId);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching checklist items:", error);
+      res.status(500).json({ error: "Failed to fetch checklist items" });
+    }
+  });
+
+  app.post("/api/engagements/:engagementId/checklist", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertChecklistItemSchema.safeParse({
+        ...req.body,
+        engagementId: req.params.engagementId,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid checklist item data", details: parsed.error.errors });
+      }
+      const item = await storage.createChecklistItem(parsed.data);
+      res.status(201).json(item);
+    } catch (error) {
+      console.error("Error creating checklist item:", error);
+      res.status(500).json({ error: "Failed to create checklist item" });
+    }
+  });
+
+  app.put("/api/checklist/:id", async (req: Request, res: Response) => {
+    try {
+      const item = await storage.updateChecklistItem(req.params.id, req.body);
+      if (!item) {
+        return res.status(404).json({ error: "Checklist item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating checklist item:", error);
+      res.status(500).json({ error: "Failed to update checklist item" });
+    }
+  });
+
+  app.delete("/api/checklist/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteChecklistItem(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Checklist item not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting checklist item:", error);
+      res.status(500).json({ error: "Failed to delete checklist item" });
     }
   });
 

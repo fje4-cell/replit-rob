@@ -79,6 +79,17 @@ Four roles with different permissions:
 
 ## Recent Changes
 
+### December 1, 2024
+- Added interactive dialogs for RequestDetail page:
+  - Edit Dates dialog with 6 date fields (Scoping, Proposal, SOW, Run of Show, Curriculum, Materials)
+  - Edit Engagement dialog with all engagement fields and customization options
+  - Add Session dialog for scheduling training sessions
+- Connected MaterialsChecklist component to backend API
+- Added curriculum_due_date field (replaced outline_due_date)
+- Updated Key Dates display to show Curriculum Due instead of Outline Due
+- Fixed backend date handling in PUT /api/engagements/:id to convert date strings to Date objects
+- Added scheduled_events and checklist_items APIs for engagement management
+
 ### November 30, 2024
 - Restructured data model to separate Clients from Engagements
 - Created comprehensive database schema with all entities
