@@ -129,7 +129,8 @@ export default function Dashboard() {
     const earliestEventDate = engagementEvents.length > 0 ? engagementEvents[0].date : null;
     
     return {
-      id: engagement.id,
+      id: engagement.requestNumber,
+      engagementId: engagement.id,
       title: engagement.title || "Untitled Engagement",
       client: engagement.client?.name || "Unknown Client",
       status: mapStatus(engagement.status),
@@ -273,10 +274,10 @@ export default function Dashboard() {
             ) : (
               transformedRequests.map((request) => (
                 <TrainingRequestCard
-                  key={request.id}
+                  key={request.engagementId}
                   request={request}
-                  onView={(id) => setLocation(`/requests/${id}`)}
-                  onEdit={(id) => setLocation(`/requests/${id}/edit`)}
+                  onView={() => setLocation(`/requests/${request.engagementId}`)}
+                  onEdit={() => setLocation(`/requests/${request.engagementId}/edit`)}
                 />
               ))
             )}
