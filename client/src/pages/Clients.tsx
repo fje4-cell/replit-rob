@@ -27,63 +27,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
 import { Plus, Search, MoreHorizontal, Building2, Users, FileText, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-
-// todo: remove mock functionality
-const mockClients = [
-  {
-    id: "client-001",
-    name: "Acme Corporation",
-    contactName: "John Smith",
-    contactEmail: "john.smith@acme.com",
-    contactPhone: "(555) 123-4567",
-    status: "active",
-    engagementCount: 3,
-    totalRevenue: 45000,
-  },
-  {
-    id: "client-002",
-    name: "TechStart Inc",
-    contactName: "Sarah Johnson",
-    contactEmail: "sarah@techstart.io",
-    contactPhone: "(555) 234-5678",
-    status: "active",
-    engagementCount: 2,
-    totalRevenue: 28500,
-  },
-  {
-    id: "client-003",
-    name: "Global Solutions",
-    contactName: "Michael Chen",
-    contactEmail: "mchen@globalsolutions.com",
-    contactPhone: "(555) 345-6789",
-    status: "active",
-    engagementCount: 1,
-    totalRevenue: 15000,
-  },
-  {
-    id: "client-004",
-    name: "Finance Corp",
-    contactName: "Emily Brown",
-    contactEmail: "ebrown@financecorp.com",
-    contactPhone: "(555) 456-7890",
-    status: "active",
-    engagementCount: 4,
-    totalRevenue: 72000,
-  },
-  {
-    id: "client-005",
-    name: "StartupXYZ",
-    contactName: "Alex Rivera",
-    contactEmail: "alex@startupxyz.com",
-    contactPhone: "(555) 567-8901",
-    status: "inactive",
-    engagementCount: 1,
-    totalRevenue: 6500,
-  },
-];
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Client } from "@shared/schema";
 
 export default function Clients() {
   const { toast } = useToast();
@@ -97,34 +47,57 @@ export default function Clients() {
     notes: "",
   });
 
-  const filteredClients = mockClients.filter((client) => {
+  const { data: clients = [], isLoading } = useQuery<Client[]>({
+    queryKey: ['/api/clients'],
+  });
+
+  const createClientMutation = useMutation({
+    mutationFn: async (clientData: typeof newClient) => {
+      const response = await apiRequest('POST', '/api/clients', clientData);
+      return response.json();
+    },
+    onSuccess: (client) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/clients'] });
+      toast({
+        title: "Client Created",
+        description: `${client.name} has been added successfully.`,
+      });
+      setAddDialogOpen(false);
+      setNewClient({ name: "", contactName: "", contactEmail: "", contactPhone: "", notes: "" });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create client. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const filteredClients = clients.filter((client) => {
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       return (
         client.name.toLowerCase().includes(query) ||
-        client.contactName.toLowerCase().includes(query) ||
-        client.contactEmail.toLowerCase().includes(query)
+        (client.contactName?.toLowerCase() || "").includes(query) ||
+        (client.contactEmail?.toLowerCase() || "").includes(query)
       );
     }
     return true;
   });
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 0,
-    }).format(amount);
-  };
+  const activeClients = clients.filter((c) => c.status === "active");
 
   const handleAddClient = () => {
-    console.log("Add client:", newClient);
-    toast({
-      title: "Client Created",
-      description: `${newClient.name} has been added successfully.`,
-    });
-    setAddDialogOpen(false);
-    setNewClient({ name: "", contactName: "", contactEmail: "", contactPhone: "", notes: "" });
+    if (!newClient.name) {
+      toast({
+        title: "Validation Error",
+        description: "Company name is required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createClientMutation.mutate(newClient);
   };
 
   return (
@@ -220,7 +193,9 @@ export default function Clients() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Total Clients</p>
-                <p className="text-2xl font-bold">{mockClients.length}</p>
+                <p className="text-2xl font-bold" data-testid="stat-total-clients">
+                  {isLoading ? <Skeleton className="h-8 w-12" /> : clients.length}
+                </p>
               </div>
               <div className="p-3 rounded-full bg-primary/10">
                 <Building2 className="h-5 w-5 text-primary" />
@@ -233,8 +208,8 @@ export default function Clients() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Active Clients</p>
-                <p className="text-2xl font-bold">
-                  {mockClients.filter((c) => c.status === "active").length}
+                <p className="text-2xl font-bold" data-testid="stat-active-clients">
+                  {isLoading ? <Skeleton className="h-8 w-12" /> : activeClients.length}
                 </p>
               </div>
               <div className="p-3 rounded-full bg-green-100 dark:bg-green-900/30">
@@ -247,9 +222,9 @@ export default function Clients() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">Total Engagements</p>
-                <p className="text-2xl font-bold">
-                  {mockClients.reduce((sum, c) => sum + c.engagementCount, 0)}
+                <p className="text-sm text-muted-foreground">Inactive Clients</p>
+                <p className="text-2xl font-bold" data-testid="stat-inactive-clients">
+                  {isLoading ? <Skeleton className="h-8 w-12" /> : clients.filter((c) => c.status === "inactive").length}
                 </p>
               </div>
               <div className="p-3 rounded-full bg-muted">
@@ -277,67 +252,75 @@ export default function Clients() {
           </div>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Company</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead>Engagements</TableHead>
-                <TableHead>Total Revenue</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-[80px]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredClients.map((client) => (
-                <TableRow key={client.id} data-testid={`client-row-${client.id}`}>
-                  <TableCell>
-                    <Link href={`/clients/${client.id}`}>
-                      <span className="font-medium hover:underline cursor-pointer">
-                        {client.name}
-                      </span>
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <div>
-                      <p className="text-sm">{client.contactName}</p>
-                      <p className="text-xs text-muted-foreground">{client.contactEmail}</p>
-                    </div>
-                  </TableCell>
-                  <TableCell>{client.engagementCount}</TableCell>
-                  <TableCell className="font-medium">
-                    {formatCurrency(client.totalRevenue)}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={client.status === "active" ? "default" : "secondary"}
-                    >
-                      {client.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem asChild>
-                          <Link href={`/clients/${client.id}`}>
-                            <ExternalLink className="h-4 w-4 mr-2" />
-                            View Details
-                          </Link>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem>Edit Client</DropdownMenuItem>
-                        <DropdownMenuItem>Add Engagement</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
+          {isLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-12 w-full" />
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          ) : filteredClients.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              {clients.length === 0 ? "No clients yet. Add your first client to get started." : "No clients match your search."}
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Company</TableHead>
+                  <TableHead>Contact</TableHead>
+                  <TableHead>Phone</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-[80px]">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredClients.map((client) => (
+                  <TableRow key={client.id} data-testid={`client-row-${client.id}`}>
+                    <TableCell>
+                      <Link href={`/clients/${client.id}`}>
+                        <span className="font-medium hover:underline cursor-pointer" data-testid={`link-client-${client.id}`}>
+                          {client.name}
+                        </span>
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <div>
+                        <p className="text-sm">{client.contactName || "-"}</p>
+                        <p className="text-xs text-muted-foreground">{client.contactEmail || "-"}</p>
+                      </div>
+                    </TableCell>
+                    <TableCell>{client.contactPhone || "-"}</TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={client.status === "active" ? "default" : "secondary"}
+                      >
+                        {client.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem asChild>
+                            <Link href={`/clients/${client.id}`}>
+                              <ExternalLink className="h-4 w-4 mr-2" />
+                              View Details
+                            </Link>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem>Edit Client</DropdownMenuItem>
+                          <DropdownMenuItem>Add Engagement</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
     </div>
