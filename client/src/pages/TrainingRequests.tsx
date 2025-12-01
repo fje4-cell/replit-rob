@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Link, useLocation } from "wouter";
 import { Plus, Search, Filter, AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import type { Engagement, Client, User } from "@shared/schema";
+import type { Engagement, Client, User, ScheduledEvent } from "@shared/schema";
 
 type EngagementWithRelations = Engagement & { client?: Client; manager?: User };
 
@@ -90,6 +90,10 @@ export default function TrainingRequests() {
     queryKey: ['/api/engagements'],
   });
 
+  const { data: scheduledEvents = [] } = useQuery<ScheduledEvent[]>({
+    queryKey: ['/api/scheduled-events'],
+  });
+
   const filteredRequests = engagements.filter((engagement) => {
     if (statusFilter !== "all" && mapStatus(engagement.status) !== statusFilter) return false;
     if (modeFilter !== "all") {
@@ -107,19 +111,26 @@ export default function TrainingRequests() {
     return true;
   });
 
-  const requestCards = filteredRequests.map((engagement) => ({
-    id: engagement.requestNumber,
-    title: engagement.title,
-    client: engagement.client?.name || 'Unknown Client',
-    status: mapStatus(engagement.status),
-    deliveryMode: mapDeliveryMode(engagement.deliveryMode),
-    startDate: formatDate(engagement.preferredStartDate),
-    manager: engagement.manager 
-      ? { name: engagement.manager.name, initials: getInitials(engagement.manager.name) }
-      : { name: 'Unassigned', initials: 'UA' },
-    stage: getStageFromStatus(engagement.status),
-    engagementId: engagement.id,
-  }));
+  const requestCards = filteredRequests.map((engagement) => {
+    const engagementEvents = scheduledEvents
+      .filter((e) => e.engagementId === engagement.id)
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const earliestEventDate = engagementEvents.length > 0 ? engagementEvents[0].date : null;
+    
+    return {
+      id: engagement.requestNumber,
+      title: engagement.title,
+      client: engagement.client?.name || 'Unknown Client',
+      status: mapStatus(engagement.status),
+      deliveryMode: mapDeliveryMode(engagement.deliveryMode),
+      startDate: earliestEventDate ? formatDate(earliestEventDate) : "Not Scheduled",
+      manager: engagement.manager 
+        ? { name: engagement.manager.name, initials: getInitials(engagement.manager.name) }
+        : { name: 'Unassigned', initials: 'UA' },
+      stage: getStageFromStatus(engagement.status),
+      engagementId: engagement.id,
+    };
+  });
 
   return (
     <div className="space-y-6">
