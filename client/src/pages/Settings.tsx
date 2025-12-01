@@ -34,8 +34,9 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Shield, Bell, Building, Lock, Save, LayoutDashboard, DollarSign, Plus, Edit, Trash2 } from "lucide-react";
-import type { CostCategory } from "@shared/schema";
+import { Shield, Bell, Building, Lock, Save, LayoutDashboard, DollarSign, Plus, Edit, Trash2, Globe } from "lucide-react";
+import type { CostCategory, SystemSettings } from "@shared/schema";
+import { TIMEZONE_OPTIONS } from "@/lib/date";
 
 export default function Settings() {
   const { toast } = useToast();
@@ -45,6 +46,23 @@ export default function Settings() {
   
   const { data: costCategories = [] } = useQuery<CostCategory[]>({
     queryKey: ['/api/cost-categories'],
+  });
+
+  const { data: systemSettings } = useQuery<SystemSettings>({
+    queryKey: ['/api/settings'],
+  });
+
+  const updateTimezoneMutation = useMutation({
+    mutationFn: async (timezone: string) => {
+      return apiRequest('PUT', '/api/settings', { timezone });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
+      toast({ title: "Timezone Updated", description: "Display timezone has been updated." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update timezone.", variant: "destructive" });
+    },
   });
 
   const createCategoryMutation = useMutation({
@@ -144,6 +162,42 @@ export default function Settings() {
         </TabsList>
 
         <TabsContent value="dashboard" className="mt-6 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Globe className="h-5 w-5" />
+                Timezone Settings
+              </CardTitle>
+              <CardDescription>
+                Set the timezone used for displaying dates throughout the application
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="timezone">Display Timezone</Label>
+                <Select
+                  value={systemSettings?.timezone || "UTC"}
+                  onValueChange={(value) => updateTimezoneMutation.mutate(value)}
+                  disabled={updateTimezoneMutation.isPending}
+                >
+                  <SelectTrigger className="w-[320px]" data-testid="select-timezone">
+                    <SelectValue placeholder="Select timezone" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TIMEZONE_OPTIONS.map((tz) => (
+                      <SelectItem key={tz.value} value={tz.value}>
+                        {tz.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-sm text-muted-foreground">
+                  All dates and times in the application will be displayed in this timezone
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Upcoming Events Display</CardTitle>
