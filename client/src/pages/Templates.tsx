@@ -124,19 +124,40 @@ const templateTypeLabels: Record<TemplateType, string> = {
   other: "Other",
 };
 
+type Template = {
+  id: string;
+  type: TemplateType;
+  name: string;
+  description: string;
+  url: string;
+  isDefault: boolean;
+  createdBy: string;
+  updatedAt: string;
+};
+
 export default function Templates() {
   const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [templates, setTemplates] = useState<Template[]>(mockTemplates);
+  const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
   const [newTemplate, setNewTemplate] = useState({
     type: "run_of_show" as TemplateType,
     name: "",
     description: "",
     url: "",
   });
+  const [editTemplate, setEditTemplate] = useState({
+    type: "run_of_show" as TemplateType,
+    name: "",
+    description: "",
+    url: "",
+  });
 
-  const filteredTemplates = mockTemplates.filter((template) => {
+  const filteredTemplates = templates.filter((template) => {
     if (typeFilter !== "all" && template.type !== typeFilter) return false;
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
@@ -167,11 +188,65 @@ export default function Templates() {
   };
 
   const handleSetDefault = (id: string) => {
-    console.log("Set default:", id);
+    const template = templates.find(t => t.id === id);
+    if (template) {
+      setTemplates(templates.map(t => ({
+        ...t,
+        isDefault: t.type === template.type ? t.id === id : t.isDefault
+      })));
+    }
     toast({
       title: "Default Updated",
       description: "Template has been set as the default for its type.",
     });
+  };
+
+  const handleEditClick = (template: Template) => {
+    setSelectedTemplate(template);
+    setEditTemplate({
+      type: template.type,
+      name: template.name,
+      description: template.description,
+      url: template.url,
+    });
+    setEditDialogOpen(true);
+  };
+
+  const handleEditTemplate = () => {
+    if (selectedTemplate) {
+      setTemplates(templates.map(t => 
+        t.id === selectedTemplate.id 
+          ? { 
+              ...t, 
+              ...editTemplate,
+              updatedAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+            } 
+          : t
+      ));
+      toast({
+        title: "Template Updated",
+        description: `${editTemplate.name} has been updated successfully.`,
+      });
+      setEditDialogOpen(false);
+      setSelectedTemplate(null);
+    }
+  };
+
+  const handleDeleteClick = (template: Template) => {
+    setSelectedTemplate(template);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleDeleteTemplate = () => {
+    if (selectedTemplate) {
+      setTemplates(templates.filter(t => t.id !== selectedTemplate.id));
+      toast({
+        title: "Template Deleted",
+        description: `${selectedTemplate.name} has been deleted.`,
+      });
+      setDeleteDialogOpen(false);
+      setSelectedTemplate(null);
+    }
   };
 
   return (
@@ -265,11 +340,109 @@ export default function Templates() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        {/* Edit Template Dialog */}
+        <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit Template</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-template-type">Template Type</Label>
+                <Select
+                  value={editTemplate.type}
+                  onValueChange={(value: TemplateType) =>
+                    setEditTemplate({ ...editTemplate, type: value })
+                  }
+                >
+                  <SelectTrigger data-testid="select-edit-template-type">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(templateTypeLabels).map(([key, label]) => (
+                      <SelectItem key={key} value={key}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-template-name">Template Name</Label>
+                <Input
+                  id="edit-template-name"
+                  placeholder="e.g., Standard Proposal Template"
+                  value={editTemplate.name}
+                  onChange={(e) =>
+                    setEditTemplate({ ...editTemplate, name: e.target.value })
+                  }
+                  data-testid="input-edit-template-name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-template-description">Description</Label>
+                <Textarea
+                  id="edit-template-description"
+                  placeholder="Brief description of this template..."
+                  value={editTemplate.description}
+                  onChange={(e) =>
+                    setEditTemplate({ ...editTemplate, description: e.target.value })
+                  }
+                  data-testid="input-edit-template-description"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-template-url">Template URL</Label>
+                <Input
+                  id="edit-template-url"
+                  placeholder="https://docs.google.com/..."
+                  value={editTemplate.url}
+                  onChange={(e) =>
+                    setEditTemplate({ ...editTemplate, url: e.target.value })
+                  }
+                  data-testid="input-edit-template-url"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Link to Google Docs, Notion, or other document
+                </p>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleEditTemplate} data-testid="button-update-template">
+                Update Template
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete Template Confirmation Dialog */}
+        <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete Template</DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-muted-foreground">
+              Are you sure you want to delete "{selectedTemplate?.name}"? This action cannot be undone.
+            </p>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant="destructive" onClick={handleDeleteTemplate} data-testid="button-confirm-delete-template">
+                Delete
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {Object.entries(templateTypeLabels).map(([key, label]) => {
-          const count = mockTemplates.filter((t) => t.type === key).length;
+          const count = templates.filter((t) => t.type === key).length;
           return (
             <Card
               key={key}
@@ -372,7 +545,10 @@ export default function Templates() {
                             <Copy className="h-4 w-4 mr-2" />
                             Copy Link
                           </DropdownMenuItem>
-                          <DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleEditClick(template)}
+                            data-testid={`button-edit-template-${template.id}`}
+                          >
                             <Edit className="h-4 w-4 mr-2" />
                             Edit
                           </DropdownMenuItem>
@@ -384,7 +560,11 @@ export default function Templates() {
                               Set as Default
                             </DropdownMenuItem>
                           )}
-                          <DropdownMenuItem className="text-destructive">
+                          <DropdownMenuItem 
+                            className="text-destructive"
+                            onClick={() => handleDeleteClick(template)}
+                            data-testid={`button-delete-template-${template.id}`}
+                          >
                             <Trash2 className="h-4 w-4 mr-2" />
                             Delete
                           </DropdownMenuItem>
