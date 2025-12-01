@@ -776,5 +776,151 @@ export async function registerRoutes(
     }
   });
 
+  // Email Filing API
+  // Generate email alias for an engagement
+  app.post("/api/engagements/:id/generate-email-alias", async (req: Request, res: Response) => {
+    try {
+      const emailAlias = await storage.generateEmailAlias(req.params.id);
+      res.json({ emailAlias });
+    } catch (error) {
+      console.error("Error generating email alias:", error);
+      res.status(500).json({ error: "Failed to generate email alias" });
+    }
+  });
+
+  // Get emails for an engagement
+  app.get("/api/engagements/:id/emails", async (req: Request, res: Response) => {
+    try {
+      const emails = await storage.getEngagementEmails(req.params.id);
+      res.json(emails);
+    } catch (error) {
+      console.error("Error fetching engagement emails:", error);
+      res.status(500).json({ error: "Failed to fetch engagement emails" });
+    }
+  });
+
+  // Get single email by ID
+  app.get("/api/emails/:id", async (req: Request, res: Response) => {
+    try {
+      const email = await storage.getEngagementEmail(req.params.id);
+      if (!email) {
+        return res.status(404).json({ error: "Email not found" });
+      }
+      res.json(email);
+    } catch (error) {
+      console.error("Error fetching email:", error);
+      res.status(500).json({ error: "Failed to fetch email" });
+    }
+  });
+
+  // Get unassigned emails (admin)
+  app.get("/api/emails/unassigned", async (req: Request, res: Response) => {
+    try {
+      const emails = await storage.getUnassignedEmails();
+      res.json(emails);
+    } catch (error) {
+      console.error("Error fetching unassigned emails:", error);
+      res.status(500).json({ error: "Failed to fetch unassigned emails" });
+    }
+  });
+
+  // Inbound email webhook (for email service providers like SendGrid, Mailgun, etc.)
+  const inboundEmailSchema = z.object({
+    to: z.string(),
+    from: z.string(),
+    fromName: z.string().optional(),
+    subject: z.string().optional(),
+    text: z.string().optional(),
+    html: z.string().optional(),
+    messageId: z.string().optional(),
+    cc: z.string().optional(),
+    bcc: z.string().optional(),
+    attachments: z.any().optional(),
+  });
+
+  app.post("/api/webhooks/inbound-email", async (req: Request, res: Response) => {
+    try {
+      const parsed = inboundEmailSchema.safeParse(req.body);
+      if (!parsed.success) {
+        console.error("Invalid inbound email data:", parsed.error);
+        return res.status(400).json({ error: "Invalid email data" });
+      }
+
+      const { to, from, fromName, subject, text, html, messageId, cc, bcc, attachments } = parsed.data;
+
+      // Check for duplicate emails using messageId
+      if (messageId) {
+        const exists = await storage.emailExists(messageId);
+        if (exists) {
+          console.log("Duplicate email detected, skipping:", messageId);
+          return res.status(200).json({ status: "duplicate", message: "Email already processed" });
+        }
+      }
+
+      // Extract email alias from "to" address (e.g., "tr-2025-001@yourapp.com" -> "tr-2025-001")
+      const toAddresses = to.split(",").map((addr: string) => addr.trim().toLowerCase());
+      let matchedEngagement = null;
+      let matchedToEmail = "";
+
+      for (const toAddr of toAddresses) {
+        // Extract the local part before @ symbol
+        const match = toAddr.match(/^([^@]+)@/);
+        if (match) {
+          const localPart = match[1];
+          const engagement = await storage.getEngagementByEmailAlias(localPart);
+          if (engagement) {
+            matchedEngagement = engagement;
+            matchedToEmail = toAddr;
+            break;
+          }
+        }
+      }
+
+      if (matchedEngagement) {
+        // Create engagement email
+        await storage.createEngagementEmail({
+          engagementId: matchedEngagement.id,
+          messageId: messageId || null,
+          direction: "inbound",
+          fromEmail: from,
+          fromName: fromName || null,
+          toEmails: to,
+          ccEmails: cc || null,
+          bccEmails: bcc || null,
+          subject: subject || null,
+          bodyText: text || null,
+          bodyHtml: html || null,
+          attachments: attachments || null,
+          receivedAt: new Date(),
+          processedAt: new Date(),
+        });
+
+        console.log(`Email filed to engagement ${matchedEngagement.id}:`, subject);
+        res.json({ status: "success", engagementId: matchedEngagement.id });
+      } else {
+        // Create unassigned email
+        await storage.createUnassignedEmail({
+          messageId: messageId || null,
+          toEmail: to,
+          fromEmail: from,
+          fromName: fromName || null,
+          subject: subject || null,
+          bodyText: text || null,
+          bodyHtml: html || null,
+          attachments: attachments || null,
+          receivedAt: new Date(),
+          processedAt: new Date(),
+          reason: "No matching engagement alias found",
+        });
+
+        console.log("Unassigned email received:", subject);
+        res.json({ status: "unassigned", message: "No matching engagement found" });
+      }
+    } catch (error) {
+      console.error("Error processing inbound email:", error);
+      res.status(500).json({ error: "Failed to process email" });
+    }
+  });
+
   return httpServer;
 }

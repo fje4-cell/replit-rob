@@ -14,6 +14,8 @@ import {
   attendees,
   costCategories,
   systemSettings,
+  engagementEmails,
+  unassignedEmails,
   type User,
   type InsertUser,
   type Client,
@@ -40,6 +42,10 @@ import {
   type InsertCostCategory,
   type SystemSettings,
   type InsertSystemSettings,
+  type EngagementEmail,
+  type InsertEngagementEmail,
+  type UnassignedEmail,
+  type InsertUnassignedEmail,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -114,6 +120,16 @@ export interface IStorage {
 
   getSystemSettings(): Promise<SystemSettings>;
   updateSystemSettings(settings: Partial<InsertSystemSettings>): Promise<SystemSettings>;
+
+  // Email filing
+  generateEmailAlias(engagementId: string): Promise<string>;
+  getEngagementByEmailAlias(emailAlias: string): Promise<Engagement | undefined>;
+  getEngagementEmails(engagementId: string): Promise<EngagementEmail[]>;
+  getEngagementEmail(id: string): Promise<EngagementEmail | undefined>;
+  createEngagementEmail(email: InsertEngagementEmail): Promise<EngagementEmail>;
+  emailExists(messageId: string): Promise<boolean>;
+  getUnassignedEmails(): Promise<UnassignedEmail[]>;
+  createUnassignedEmail(email: InsertUnassignedEmail): Promise<UnassignedEmail>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -533,7 +549,7 @@ export class DatabaseStorage implements IStorage {
         or(
           ilike(clients.name, searchPattern),
           ilike(clients.contactEmail, searchPattern),
-          ilike(clients.contactPerson, searchPattern)
+          ilike(clients.contactName, searchPattern)
         )
       )
       .orderBy(clients.name)
@@ -557,10 +573,10 @@ export class DatabaseStorage implements IStorage {
         )
       );
     
-    const isActive = activeEngagements.length > 0;
+    const status = activeEngagements.length > 0 ? "active" : "inactive";
     const [updated] = await db
       .update(clients)
-      .set({ isActive, updatedAt: new Date() })
+      .set({ status, updatedAt: new Date() })
       .where(eq(clients.id, clientId))
       .returning();
     return updated;
@@ -584,6 +600,91 @@ export class DatabaseStorage implements IStorage {
       .where(eq(systemSettings.id, existing.id))
       .returning();
     return updated;
+  }
+
+  // Email filing methods
+  async generateEmailAlias(engagementId: string): Promise<string> {
+    // Get engagement to create a unique, readable alias
+    const engagement = await this.getEngagement(engagementId);
+    if (!engagement) {
+      throw new Error("Engagement not found");
+    }
+
+    // If alias already exists, return it
+    if (engagement.emailAlias) {
+      return engagement.emailAlias;
+    }
+
+    // Generate alias from request number (e.g., "tr-2025-001" from "TR-2025-001")
+    const baseAlias = engagement.requestNumber.toLowerCase().replace(/\s+/g, '-');
+    
+    // Update engagement with the new alias
+    await db
+      .update(engagements)
+      .set({ emailAlias: baseAlias, updatedAt: new Date() })
+      .where(eq(engagements.id, engagementId));
+
+    return baseAlias;
+  }
+
+  async getEngagementByEmailAlias(emailAlias: string): Promise<Engagement | undefined> {
+    const [engagement] = await db
+      .select()
+      .from(engagements)
+      .where(eq(engagements.emailAlias, emailAlias.toLowerCase()));
+    return engagement;
+  }
+
+  async getEngagementEmails(engagementId: string): Promise<EngagementEmail[]> {
+    return db
+      .select()
+      .from(engagementEmails)
+      .where(eq(engagementEmails.engagementId, engagementId))
+      .orderBy(desc(engagementEmails.receivedAt));
+  }
+
+  async getEngagementEmail(id: string): Promise<EngagementEmail | undefined> {
+    const [email] = await db
+      .select()
+      .from(engagementEmails)
+      .where(eq(engagementEmails.id, id));
+    return email;
+  }
+
+  async createEngagementEmail(email: InsertEngagementEmail): Promise<EngagementEmail> {
+    const [created] = await db.insert(engagementEmails).values(email).returning();
+    return created;
+  }
+
+  async emailExists(messageId: string): Promise<boolean> {
+    // Check both tables for duplicate detection
+    const [existingEngagement] = await db
+      .select({ id: engagementEmails.id })
+      .from(engagementEmails)
+      .where(eq(engagementEmails.messageId, messageId))
+      .limit(1);
+    
+    if (existingEngagement) return true;
+
+    const [existingUnassigned] = await db
+      .select({ id: unassignedEmails.id })
+      .from(unassignedEmails)
+      .where(eq(unassignedEmails.messageId, messageId))
+      .limit(1);
+
+    return !!existingUnassigned;
+  }
+
+  async getUnassignedEmails(): Promise<UnassignedEmail[]> {
+    return db
+      .select()
+      .from(unassignedEmails)
+      .orderBy(desc(unassignedEmails.receivedAt));
+  }
+
+  async createUnassignedEmail(email: InsertUnassignedEmail): Promise<UnassignedEmail> {
+    const [created] = await db.insert(unassignedEmails).values(email).returning();
+    return created;
   }
 }
 
