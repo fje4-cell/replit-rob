@@ -14,6 +14,7 @@ import {
   insertUserSchema,
   insertAttendeeSchema,
   insertCostCategorySchema,
+  insertSystemSettingsSchema,
 } from "@shared/schema";
 import { z } from "zod";
 
@@ -747,6 +748,31 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating client status:", error);
       res.status(500).json({ error: "Failed to update client status" });
+    }
+  });
+
+  // System Settings API
+  app.get("/api/settings", async (req: Request, res: Response) => {
+    try {
+      const settings = await storage.getSystemSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching settings:", error);
+      res.status(500).json({ error: "Failed to fetch settings" });
+    }
+  });
+
+  app.put("/api/settings", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertSystemSettingsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid settings data", details: parsed.error.errors });
+      }
+      const settings = await storage.updateSystemSettings(parsed.data);
+      res.json(settings);
+    } catch (error) {
+      console.error("Error updating settings:", error);
+      res.status(500).json({ error: "Failed to update settings" });
     }
   });
 
