@@ -15,6 +15,7 @@ import {
   insertAttendeeSchema,
   insertCostCategorySchema,
   insertSystemSettingsSchema,
+  insertInvoiceSchema,
 } from "@shared/schema";
 import { z } from "zod";
 
@@ -821,6 +822,126 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching unassigned emails:", error);
       res.status(500).json({ error: "Failed to fetch unassigned emails" });
+    }
+  });
+
+  // Invoices API
+  app.get("/api/invoices", async (req: Request, res: Response) => {
+    try {
+      const { includeArchived, year, quarter, month } = req.query;
+      const filters = {
+        includeArchived: includeArchived === "true",
+        year: year ? parseInt(year as string, 10) : undefined,
+        quarter: quarter ? parseInt(quarter as string, 10) : undefined,
+        month: month ? parseInt(month as string, 10) : undefined,
+      };
+      const invoices = await storage.getInvoices(filters);
+      res.json(invoices);
+    } catch (error) {
+      console.error("Error fetching invoices:", error);
+      res.status(500).json({ error: "Failed to fetch invoices" });
+    }
+  });
+
+  app.get("/api/invoices/summary", async (req: Request, res: Response) => {
+    try {
+      const { year, quarter, month } = req.query;
+      const filters = {
+        year: year ? parseInt(year as string, 10) : undefined,
+        quarter: quarter ? parseInt(quarter as string, 10) : undefined,
+        month: month ? parseInt(month as string, 10) : undefined,
+      };
+      const summary = await storage.getInvoiceSummary(filters);
+      res.json(summary);
+    } catch (error) {
+      console.error("Error fetching invoice summary:", error);
+      res.status(500).json({ error: "Failed to fetch invoice summary" });
+    }
+  });
+
+  app.get("/api/invoices/:id", async (req: Request, res: Response) => {
+    try {
+      const invoice = await storage.getInvoice(req.params.id);
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      res.json(invoice);
+    } catch (error) {
+      console.error("Error fetching invoice:", error);
+      res.status(500).json({ error: "Failed to fetch invoice" });
+    }
+  });
+
+  app.get("/api/engagements/:engagementId/invoices", async (req: Request, res: Response) => {
+    try {
+      const invoices = await storage.getInvoicesByEngagement(req.params.engagementId);
+      res.json(invoices);
+    } catch (error) {
+      console.error("Error fetching engagement invoices:", error);
+      res.status(500).json({ error: "Failed to fetch engagement invoices" });
+    }
+  });
+
+  app.post("/api/invoices", async (req: Request, res: Response) => {
+    try {
+      const body = { ...req.body };
+      if (body.invoiceDate && typeof body.invoiceDate === "string") {
+        body.invoiceDate = new Date(body.invoiceDate);
+      }
+      const parsed = insertInvoiceSchema.safeParse(body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid invoice data", details: parsed.error.errors });
+      }
+      const invoice = await storage.createInvoice(parsed.data);
+      res.status(201).json(invoice);
+    } catch (error) {
+      console.error("Error creating invoice:", error);
+      res.status(500).json({ error: "Failed to create invoice" });
+    }
+  });
+
+  app.put("/api/invoices/:id", async (req: Request, res: Response) => {
+    try {
+      const body = { ...req.body };
+      if (body.invoiceDate && typeof body.invoiceDate === "string") {
+        body.invoiceDate = new Date(body.invoiceDate);
+      }
+      const invoice = await storage.updateInvoice(req.params.id, body);
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      res.json(invoice);
+    } catch (error) {
+      console.error("Error updating invoice:", error);
+      res.status(500).json({ error: "Failed to update invoice" });
+    }
+  });
+
+  app.post("/api/invoices/:id/ready-for-finance", async (req: Request, res: Response) => {
+    try {
+      const { ready } = req.body;
+      const invoice = await storage.setInvoiceReadyForFinance(req.params.id, ready !== false);
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      res.json(invoice);
+    } catch (error) {
+      console.error("Error updating invoice ready status:", error);
+      res.status(500).json({ error: "Failed to update invoice" });
+    }
+  });
+
+  app.post("/api/invoices/:id/finance-processed", async (req: Request, res: Response) => {
+    try {
+      const { processed, userId } = req.body;
+      const invoice = await storage.setInvoiceFinanceProcessed(req.params.id, processed !== false, userId);
+      if (!invoice) {
+        return res.status(404).json({ error: "Invoice not found" });
+      }
+      res.json(invoice);
+    } catch (error) {
+      console.error("Error updating invoice processed status:", error);
+      res.status(500).json({ error: "Failed to update invoice" });
     }
   });
 
