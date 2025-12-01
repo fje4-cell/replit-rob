@@ -7,6 +7,7 @@ import {
   scheduledEvents,
   communications,
   clientDocuments,
+  engagementDocuments,
   trainerAvailability,
   engagementCosts,
   type User,
@@ -21,6 +22,8 @@ import {
   type InsertCommunication,
   type ClientDocument,
   type InsertClientDocument,
+  type EngagementDocument,
+  type InsertEngagementDocument,
   type TrainerAvailability,
   type InsertTrainerAvailability,
   type EngagementCost,
@@ -60,6 +63,11 @@ export interface IStorage {
   createEngagementCost(cost: InsertEngagementCost): Promise<EngagementCost>;
   updateEngagementCost(id: string, cost: Partial<InsertEngagementCost>): Promise<EngagementCost | undefined>;
   deleteEngagementCost(id: string): Promise<boolean>;
+
+  getEngagementDocuments(engagementId: string): Promise<EngagementDocument[]>;
+  createEngagementDocument(doc: InsertEngagementDocument): Promise<EngagementDocument>;
+  updateEngagementDocument(id: string, doc: Partial<InsertEngagementDocument>): Promise<EngagementDocument | undefined>;
+  deleteEngagementDocument(id: string): Promise<boolean>;
 
   getScheduledEvents(): Promise<ScheduledEvent[]>;
   getScheduledEventsByEngagement(engagementId: string): Promise<ScheduledEvent[]>;
@@ -314,6 +322,33 @@ export class DatabaseStorage implements IStorage {
 
   async deleteEngagementCost(id: string): Promise<boolean> {
     const result = await db.delete(engagementCosts).where(eq(engagementCosts.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getEngagementDocuments(engagementId: string): Promise<EngagementDocument[]> {
+    return db
+      .select()
+      .from(engagementDocuments)
+      .where(eq(engagementDocuments.engagementId, engagementId))
+      .orderBy(desc(engagementDocuments.createdAt));
+  }
+
+  async createEngagementDocument(doc: InsertEngagementDocument): Promise<EngagementDocument> {
+    const [document] = await db.insert(engagementDocuments).values(doc).returning();
+    return document;
+  }
+
+  async updateEngagementDocument(id: string, updateData: Partial<InsertEngagementDocument>): Promise<EngagementDocument | undefined> {
+    const [document] = await db
+      .update(engagementDocuments)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(engagementDocuments.id, id))
+      .returning();
+    return document;
+  }
+
+  async deleteEngagementDocument(id: string): Promise<boolean> {
+    const result = await db.delete(engagementDocuments).where(eq(engagementDocuments.id, id)).returning();
     return result.length > 0;
   }
 

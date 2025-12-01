@@ -68,7 +68,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { MaterialsChecklist } from "@/components/MaterialsChecklist";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Engagement, Client, User, Communication, EngagementCost } from "@shared/schema";
+import type { Engagement, Client, User, Communication, EngagementCost, EngagementDocument } from "@shared/schema";
 
 type EngagementWithRelations = Engagement & { client?: Client; manager?: User };
 
@@ -156,6 +156,11 @@ export default function RequestDetail() {
     enabled: !!requestId,
   });
 
+  const { data: documents = [] } = useQuery<EngagementDocument[]>({
+    queryKey: ['/api/engagements', requestId, 'documents'],
+    enabled: !!requestId,
+  });
+
   const updateEngagementMutation = useMutation({
     mutationFn: async (data: Partial<Engagement>) => {
       return apiRequest('PUT', `/api/engagements/${requestId}`, data);
@@ -211,6 +216,39 @@ export default function RequestDetail() {
     },
   });
 
+  const createDocumentMutation = useMutation({
+    mutationFn: async (data: typeof newDoc) => {
+      return apiRequest('POST', `/api/engagements/${requestId}/documents`, {
+        type: data.type,
+        title: data.title,
+        url: data.url,
+        status: data.status,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'documents'] });
+      setAddDocDialogOpen(false);
+      setNewDoc({ type: "proposal", title: "", url: "", status: "draft" });
+      toast({ title: "Document Added", description: "Document has been added to this engagement." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add document.", variant: "destructive" });
+    },
+  });
+
+  const deleteDocumentMutation = useMutation({
+    mutationFn: async (docId: string) => {
+      return apiRequest('DELETE', `/api/documents/${docId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'documents'] });
+      toast({ title: "Document Deleted", description: "Document has been removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete document.", variant: "destructive" });
+    },
+  });
+
   const deleteCostMutation = useMutation({
     mutationFn: async (costId: string) => {
       return apiRequest('DELETE', `/api/costs/${costId}`);
@@ -225,13 +263,7 @@ export default function RequestDetail() {
   });
 
   const handleAddDocument = () => {
-    console.log("Add document:", newDoc);
-    toast({
-      title: "Document Added",
-      description: "Document has been added to this engagement.",
-    });
-    setAddDocDialogOpen(false);
-    setNewDoc({ type: "proposal", title: "", url: "", status: "draft" });
+    createDocumentMutation.mutate(newDoc);
   };
 
   const handleStatusChange = () => {
@@ -492,6 +524,9 @@ export default function RequestDetail() {
               <TabsTrigger value="documents" data-testid="tab-documents">
                 <FileText className="h-4 w-4 mr-2" />
                 Documents
+                {documents.length > 0 && (
+                  <Badge variant="secondary" className="ml-2 text-xs">{documents.length}</Badge>
+                )}
               </TabsTrigger>
               <TabsTrigger value="schedule" data-testid="tab-schedule">
                 <Calendar className="h-4 w-4 mr-2" />
@@ -589,15 +624,85 @@ export default function RequestDetail() {
                         <Button variant="outline" onClick={() => setAddDocDialogOpen(false)}>
                           Cancel
                         </Button>
-                        <Button onClick={handleAddDocument}>Add Document</Button>
+                        <Button 
+                          onClick={handleAddDocument}
+                          disabled={createDocumentMutation.isPending || !newDoc.title}
+                        >
+                          {createDocumentMutation.isPending ? "Adding..." : "Add Document"}
+                        </Button>
                       </DialogFooter>
                     </DialogContent>
                   </Dialog>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-sm text-muted-foreground text-center py-8">
-                    No documents yet. Add your first document.
-                  </p>
+                  {documents.length === 0 ? (
+                    <p className="text-sm text-muted-foreground text-center py-8">
+                      No documents yet. Add your first document.
+                    </p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Title</TableHead>
+                          <TableHead>Type</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Created</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {documents.map((doc) => (
+                          <TableRow key={doc.id} data-testid={`row-document-${doc.id}`}>
+                            <TableCell className="font-medium">
+                              <div className="flex items-center gap-2">
+                                <FileText className="h-4 w-4 text-muted-foreground" />
+                                {doc.title}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline">
+                                {documentTypeLabels[doc.type] || doc.type}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={statusLabels[doc.status]?.variant || "secondary"}>
+                                {statusLabels[doc.status]?.label || doc.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {formatDate(doc.createdAt)}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon" data-testid={`button-document-menu-${doc.id}`}>
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {doc.url && (
+                                    <DropdownMenuItem asChild>
+                                      <a href={doc.url} target="_blank" rel="noopener noreferrer">
+                                        <ExternalLink className="h-4 w-4 mr-2" />
+                                        Open Link
+                                      </a>
+                                    </DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuItem 
+                                    className="text-destructive"
+                                    onClick={() => deleteDocumentMutation.mutate(doc.id)}
+                                  >
+                                    <Trash2 className="h-4 w-4 mr-2" />
+                                    Delete
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
                 </CardContent>
               </Card>
             </TabsContent>

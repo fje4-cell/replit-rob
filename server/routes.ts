@@ -7,6 +7,7 @@ import {
   insertClientDocumentSchema,
   insertCommunicationSchema,
   insertEngagementCostSchema,
+  insertEngagementDocumentSchema,
   insertTrainerAvailabilitySchema,
 } from "@shared/schema";
 import { z } from "zod";
@@ -327,6 +328,60 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error deleting cost:", error);
       res.status(500).json({ error: "Failed to delete cost" });
+    }
+  });
+
+  // Engagement Documents API
+  app.get("/api/engagements/:engagementId/documents", async (req: Request, res: Response) => {
+    try {
+      const documents = await storage.getEngagementDocuments(req.params.engagementId);
+      res.json(documents);
+    } catch (error) {
+      console.error("Error fetching engagement documents:", error);
+      res.status(500).json({ error: "Failed to fetch engagement documents" });
+    }
+  });
+
+  app.post("/api/engagements/:engagementId/documents", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertEngagementDocumentSchema.safeParse({
+        ...req.body,
+        engagementId: req.params.engagementId,
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid document data", details: parsed.error.errors });
+      }
+      const document = await storage.createEngagementDocument(parsed.data);
+      res.status(201).json(document);
+    } catch (error) {
+      console.error("Error creating engagement document:", error);
+      res.status(500).json({ error: "Failed to create engagement document" });
+    }
+  });
+
+  app.put("/api/documents/:id", async (req: Request, res: Response) => {
+    try {
+      const document = await storage.updateEngagementDocument(req.params.id, req.body);
+      if (!document) {
+        return res.status(404).json({ error: "Document not found" });
+      }
+      res.json(document);
+    } catch (error) {
+      console.error("Error updating document:", error);
+      res.status(500).json({ error: "Failed to update document" });
+    }
+  });
+
+  app.delete("/api/documents/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteEngagementDocument(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Document not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting document:", error);
+      res.status(500).json({ error: "Failed to delete document" });
     }
   });
 
