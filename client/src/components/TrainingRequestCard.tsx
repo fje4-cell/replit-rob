@@ -15,7 +15,7 @@ interface TrainingRequest {
   id: string;
   title: string;
   client: string;
-  status: "tentative" | "confirmed" | "completed" | "pending" | "in_progress";
+  status: "tentative" | "confirmed" | "completed" | "pending" | "in_progress" | "cancelled" | "archived";
   deliveryMode: "Virtual" | "On-site" | "Hybrid";
   startDate: string;
   endDate?: string;

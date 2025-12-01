@@ -215,6 +215,8 @@ export default function RequestDetail() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clients'] });
       toast({ title: "Engagement Updated", description: "Changes saved successfully." });
     },
     onError: () => {

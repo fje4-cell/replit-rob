@@ -36,13 +36,18 @@ function formatDate(date: Date | string | null | undefined): string {
 function getStageFromStatus(status: string): string {
   const stageMap: Record<string, string> = {
     'intake': 'Intake',
+    'inquiry': 'Inquiry',
+    'processing': 'Processing',
     'scoping': 'Scoping',
     'proposal': 'Proposal',
     'negotiation': 'Negotiation',
+    'tentative': 'Tentative',
+    'scheduled': 'Scheduled',
     'confirmed': 'Confirmed',
     'in_progress': 'In Progress',
     'completed': 'Completed',
     'cancelled': 'Cancelled',
+    'archived': 'Archived',
   };
   return stageMap[status] || status;
 }
@@ -56,16 +61,21 @@ function mapDeliveryMode(mode: string): "Virtual" | "On-site" | "Hybrid" {
   return modeMap[mode.toLowerCase()] || 'Virtual';
 }
 
-function mapStatus(status: string): "pending" | "tentative" | "confirmed" | "in_progress" | "completed" {
-  const statusMap: Record<string, "pending" | "tentative" | "confirmed" | "in_progress" | "completed"> = {
+function mapStatus(status: string): "pending" | "tentative" | "confirmed" | "in_progress" | "completed" | "cancelled" | "archived" {
+  const statusMap: Record<string, "pending" | "tentative" | "confirmed" | "in_progress" | "completed" | "cancelled" | "archived"> = {
     'intake': 'pending',
+    'inquiry': 'pending',
+    'processing': 'tentative',
     'scoping': 'tentative',
     'proposal': 'tentative',
     'negotiation': 'tentative',
+    'tentative': 'tentative',
+    'scheduled': 'confirmed',
     'confirmed': 'confirmed',
     'in_progress': 'in_progress',
     'completed': 'completed',
-    'cancelled': 'completed',
+    'cancelled': 'cancelled',
+    'archived': 'archived',
   };
   return statusMap[status] || 'pending';
 }
@@ -151,6 +161,8 @@ export default function TrainingRequests() {
             <SelectItem value="confirmed">Confirmed</SelectItem>
             <SelectItem value="in_progress">In Progress</SelectItem>
             <SelectItem value="completed">Completed</SelectItem>
+            <SelectItem value="cancelled">Cancelled</SelectItem>
+            <SelectItem value="archived">Archived</SelectItem>
           </SelectContent>
         </Select>
         <Select value={modeFilter} onValueChange={setModeFilter}>
