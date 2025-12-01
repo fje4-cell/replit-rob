@@ -3,7 +3,6 @@ import {
   LayoutDashboard,
   FileText,
   Calendar,
-  MessageSquare,
   FileStack,
   Receipt,
   BarChart3,
@@ -32,7 +31,6 @@ const mainNavItems = [
   { title: "Clients", url: "/clients", icon: Building2 },
   { title: "Training Requests", url: "/requests", icon: FileText },
   { title: "Schedule", url: "/schedule", icon: Calendar },
-  { title: "Communications", url: "/communications", icon: MessageSquare },
   { title: "Templates", url: "/templates", icon: FileStack },
   { title: "Invoicing", url: "/invoicing", icon: Receipt },
 ];

@@ -782,55 +782,6 @@ export default function RequestDetail() {
               )}
             </div>
 
-            <div className="border-t pt-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Email Filing Address</p>
-                  <p className="text-xs text-muted-foreground">Forward client emails to file them here</p>
-                </div>
-              </div>
-              {engagement.emailAlias ? (
-                <div className="mt-2 flex items-center gap-2">
-                  <div className="flex-1 p-2 bg-muted rounded-md font-mono text-sm truncate">
-                    {engagement.emailAlias}@{window.location.hostname.replace('www.', '')}
-                  </div>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        onClick={handleCopyEmailAddress}
-                        data-testid="button-copy-email-alias"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Copy email address</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="mt-2 w-full"
-                  onClick={() => generateEmailAliasMutation.mutate()}
-                  disabled={generateEmailAliasMutation.isPending}
-                  data-testid="button-generate-email-alias"
-                >
-                  <Mail className="h-4 w-4 mr-2" />
-                  {generateEmailAliasMutation.isPending ? "Generating..." : "Generate Email Address"}
-                </Button>
-              )}
-              {emails.length > 0 && (
-                <div className="mt-2 text-xs text-muted-foreground flex items-center gap-1">
-                  <Inbox className="h-3 w-3" />
-                  <span>{emails.length} email{emails.length !== 1 ? 's' : ''} filed</span>
-                </div>
-              )}
-            </div>
-
             {engagement.objectives && (
               <div>
                 <p className="text-sm text-muted-foreground">Objectives</p>
@@ -907,8 +858,8 @@ export default function RequestDetail() {
               <TabsTrigger value="communications" data-testid="tab-communications">
                 <MessageSquare className="h-4 w-4 mr-2" />
                 Communications
-                {communications.length > 0 && (
-                  <Badge variant="secondary" className="ml-2 text-xs">{communications.length}</Badge>
+                {(communications.length + emails.length) > 0 && (
+                  <Badge variant="secondary" className="ml-2 text-xs">{communications.length + emails.length}</Badge>
                 )}
               </TabsTrigger>
               <TabsTrigger value="invoicing" data-testid="tab-invoicing">
@@ -924,13 +875,6 @@ export default function RequestDetail() {
                 Attendees
                 {attendees.length > 0 && (
                   <Badge variant="secondary" className="ml-2 text-xs">{attendees.length}</Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="emails" data-testid="tab-emails">
-                <Mail className="h-4 w-4 mr-2" />
-                Emails
-                {emails.length > 0 && (
-                  <Badge variant="secondary" className="ml-2 text-xs">{emails.length}</Badge>
                 )}
               </TabsTrigger>
             </TabsList>
@@ -1156,99 +1100,179 @@ export default function RequestDetail() {
             <TabsContent value="communications" className="mt-4">
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-                  <CardTitle className="text-base">Communication Log</CardTitle>
-                  <Dialog open={addCommDialogOpen} onOpenChange={setAddCommDialogOpen}>
-                    <DialogTrigger asChild>
-                      <Button size="sm" data-testid="button-add-communication">
-                        <Plus className="h-4 w-4 mr-1" />
-                        Log Communication
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent>
-                      <DialogHeader>
-                        <DialogTitle>Log Communication</DialogTitle>
-                      </DialogHeader>
-                      <div className="space-y-4">
-                        <div className="space-y-2">
-                          <Label>Type</Label>
-                          <Select
-                            value={newComm.type}
-                            onValueChange={(value) => setNewComm({ ...newComm, type: value })}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select type" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="email">Email</SelectItem>
-                              <SelectItem value="call">Phone Call</SelectItem>
-                              <SelectItem value="note">Note</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-2">
-                          <Label>From</Label>
-                          <Input
-                            placeholder="Your name"
-                            value={newComm.senderName}
-                            onChange={(e) => setNewComm({ ...newComm, senderName: e.target.value })}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Subject</Label>
-                          <Input
-                            placeholder="Communication subject"
-                            value={newComm.subject}
-                            onChange={(e) => setNewComm({ ...newComm, subject: e.target.value })}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Details</Label>
-                          <Textarea
-                            placeholder="Communication details..."
-                            rows={4}
-                            value={newComm.body}
-                            onChange={(e) => setNewComm({ ...newComm, body: e.target.value })}
-                          />
-                        </div>
+                  <div>
+                    <CardTitle className="text-base">Communications</CardTitle>
+                    {engagement?.emailAlias && (
+                      <div className="flex items-center gap-2 mt-2">
+                        <span className="text-xs text-muted-foreground">Email filing:</span>
+                        <code className="text-xs bg-muted px-1.5 py-0.5 rounded">
+                          {engagement.emailAlias}@{window.location.hostname.replace('www.', '')}
+                        </code>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-6 w-6"
+                              onClick={handleCopyEmailAddress}
+                              data-testid="button-copy-email-alias-tab"
+                            >
+                              <Copy className="h-3 w-3" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>Copy email address</p>
+                          </TooltipContent>
+                        </Tooltip>
                       </div>
-                      <DialogFooter>
-                        <Button variant="outline" onClick={() => setAddCommDialogOpen(false)}>Cancel</Button>
-                        <Button 
-                          onClick={() => createCommunicationMutation.mutate(newComm)}
-                          disabled={createCommunicationMutation.isPending || !newComm.body}
-                        >
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {!engagement?.emailAlias && (
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        onClick={() => generateEmailAliasMutation.mutate()}
+                        disabled={generateEmailAliasMutation.isPending}
+                        data-testid="button-generate-email-alias-tab"
+                      >
+                        <Inbox className="h-4 w-4 mr-1" />
+                        {generateEmailAliasMutation.isPending ? "Generating..." : "Enable Email Filing"}
+                      </Button>
+                    )}
+                    <Dialog open={addCommDialogOpen} onOpenChange={setAddCommDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button size="sm" data-testid="button-add-communication">
+                          <Plus className="h-4 w-4 mr-1" />
                           Log Communication
                         </Button>
-                      </DialogFooter>
-                    </DialogContent>
-                  </Dialog>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Log Communication</DialogTitle>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div className="space-y-2">
+                            <Label>Type</Label>
+                            <Select
+                              value={newComm.type}
+                              onValueChange={(value) => setNewComm({ ...newComm, type: value })}
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select type" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="email">Email</SelectItem>
+                                <SelectItem value="call">Phone Call</SelectItem>
+                                <SelectItem value="note">Note</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-2">
+                            <Label>From</Label>
+                            <Input
+                              placeholder="Your name"
+                              value={newComm.senderName}
+                              onChange={(e) => setNewComm({ ...newComm, senderName: e.target.value })}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Subject</Label>
+                            <Input
+                              placeholder="Communication subject"
+                              value={newComm.subject}
+                              onChange={(e) => setNewComm({ ...newComm, subject: e.target.value })}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Details</Label>
+                            <Textarea
+                              placeholder="Communication details..."
+                              rows={4}
+                              value={newComm.body}
+                              onChange={(e) => setNewComm({ ...newComm, body: e.target.value })}
+                            />
+                          </div>
+                        </div>
+                        <DialogFooter>
+                          <Button variant="outline" onClick={() => setAddCommDialogOpen(false)}>Cancel</Button>
+                          <Button 
+                            onClick={() => createCommunicationMutation.mutate(newComm)}
+                            disabled={createCommunicationMutation.isPending || !newComm.body}
+                          >
+                            Log Communication
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  </div>
                 </CardHeader>
                 <CardContent>
-                  {communications.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-8">
-                      No communications logged yet
-                    </p>
+                  {communications.length === 0 && emails.length === 0 ? (
+                    <div className="text-center py-8">
+                      <MessageSquare className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                      <p className="text-sm text-muted-foreground mb-2">
+                        No communications logged yet
+                      </p>
+                      {!engagement?.emailAlias && (
+                        <p className="text-xs text-muted-foreground">
+                          Enable email filing to automatically capture forwarded emails
+                        </p>
+                      )}
+                    </div>
                   ) : (
-                    <div className="space-y-4">
-                      {communications.map((comm) => (
-                        <div key={comm.id} className="border rounded-md p-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              {comm.type === 'email' && <Mail className="h-4 w-4 text-muted-foreground" />}
-                              {comm.type === 'call' && <Phone className="h-4 w-4 text-muted-foreground" />}
-                              {comm.type === 'note' && <MessageSquare className="h-4 w-4 text-muted-foreground" />}
-                              <span className="font-medium">{comm.subject || 'No subject'}</span>
+                    <div className="space-y-3">
+                      {[
+                        ...communications.map(comm => ({
+                          id: comm.id,
+                          type: 'communication' as const,
+                          commType: comm.type,
+                          subject: comm.subject || 'No subject',
+                          from: comm.senderName,
+                          body: comm.body,
+                          date: new Date(comm.timestamp || comm.createdAt || new Date()),
+                        })),
+                        ...emails.map(email => ({
+                          id: email.id,
+                          type: 'email' as const,
+                          commType: 'filed-email',
+                          subject: email.subject || '(No Subject)',
+                          from: email.fromName || email.fromEmail,
+                          body: email.bodyText,
+                          date: new Date(email.receivedAt || new Date()),
+                        })),
+                      ]
+                        .sort((a, b) => b.date.getTime() - a.date.getTime())
+                        .map((item) => (
+                          <div 
+                            key={`${item.type}-${item.id}`} 
+                            className="border rounded-md p-4"
+                            data-testid={`row-${item.type}-${item.id}`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                {item.commType === 'email' && <Mail className="h-4 w-4 text-muted-foreground" />}
+                                {item.commType === 'call' && <Phone className="h-4 w-4 text-muted-foreground" />}
+                                {item.commType === 'note' && <MessageSquare className="h-4 w-4 text-muted-foreground" />}
+                                {item.commType === 'filed-email' && <Inbox className="h-4 w-4 text-blue-500" />}
+                                <span className="font-medium">{item.subject}</span>
+                                {item.type === 'email' && (
+                                  <Badge variant="secondary" className="text-xs">Filed</Badge>
+                                )}
+                              </div>
+                              <span className="text-xs text-muted-foreground">
+                                {formatDateTime(item.date)}
+                              </span>
                             </div>
-                            <span className="text-xs text-muted-foreground">
-                              {formatDateTime(comm.timestamp)}
-                            </span>
+                            {item.from && (
+                              <p className="text-sm text-muted-foreground mt-1">From: {item.from}</p>
+                            )}
+                            <p className="text-sm mt-2 whitespace-pre-wrap line-clamp-3">
+                              {item.body?.substring(0, 300) || '(No content)'}
+                              {item.body && item.body.length > 300 && '...'}
+                            </p>
                           </div>
-                          {comm.senderName && (
-                            <p className="text-sm text-muted-foreground mt-1">From: {comm.senderName}</p>
-                          )}
-                          <p className="text-sm mt-2 whitespace-pre-wrap">{comm.body}</p>
-                        </div>
-                      ))}
+                        ))}
                     </div>
                   )}
                 </CardContent>
@@ -1606,83 +1630,6 @@ Jane Smith, jane@example.com, Developer"
                         ))}
                       </TableBody>
                     </Table>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="emails" className="mt-4">
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-                  <CardTitle className="text-base">Email History</CardTitle>
-                  {!engagement?.emailAlias && (
-                    <Button 
-                      size="sm" 
-                      onClick={() => generateEmailAliasMutation.mutate()}
-                      disabled={generateEmailAliasMutation.isPending}
-                      data-testid="button-generate-email-alias-tab"
-                    >
-                      <Mail className="h-4 w-4 mr-1" />
-                      {generateEmailAliasMutation.isPending ? "Generating..." : "Generate Email Address"}
-                    </Button>
-                  )}
-                </CardHeader>
-                <CardContent>
-                  {!engagement?.emailAlias ? (
-                    <div className="text-center py-8">
-                      <Mail className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                      <p className="text-sm text-muted-foreground mb-4">
-                        Generate an email address to start filing emails for this engagement.
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Forward any client emails to the generated address to automatically file them here.
-                      </p>
-                    </div>
-                  ) : emails.length === 0 ? (
-                    <div className="text-center py-8">
-                      <Inbox className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                      <p className="text-sm text-muted-foreground mb-2">
-                        No emails filed yet
-                      </p>
-                      <div className="text-xs text-muted-foreground space-y-1">
-                        <p>Forward client emails to:</p>
-                        <p className="font-mono bg-muted px-2 py-1 rounded inline-block">
-                          {engagement.emailAlias}@{window.location.hostname.replace('www.', '')}
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {emails.map((email) => (
-                        <div 
-                          key={email.id} 
-                          className="p-4 border rounded-md hover-elevate cursor-pointer"
-                          data-testid={`row-email-${email.id}`}
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1">
-                                <span className="font-medium truncate">
-                                  {email.fromName || email.fromEmail}
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                  {formatDateTime(email.receivedAt)}
-                                </span>
-                              </div>
-                              <p className="text-sm font-medium truncate mb-1">
-                                {email.subject || "(No Subject)"}
-                              </p>
-                              <p className="text-sm text-muted-foreground line-clamp-2">
-                                {email.bodyText?.substring(0, 200) || "(No content)"}
-                              </p>
-                            </div>
-                            <Badge variant="secondary" className="shrink-0">
-                              {email.direction}
-                            </Badge>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
                   )}
                 </CardContent>
               </Card>
