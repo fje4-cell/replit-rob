@@ -73,6 +73,7 @@ import {
 import { StatusBadge } from "@/components/StatusBadge";
 import { MaterialsChecklist } from "@/components/MaterialsChecklist";
 import { useToast } from "@/hooks/use-toast";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Engagement, Client, User, Communication, EngagementCost, EngagementDocument, ScheduledEvent, ChecklistItem, Attendee } from "@shared/schema";
 
@@ -123,20 +124,9 @@ function getInitials(name: string): string {
     .slice(0, 2);
 }
 
-function formatDate(date: Date | string | null | undefined): string {
-  if (!date) return 'TBD';
-  const d = new Date(date);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-}
-
-function formatDateTime(date: Date | string | null | undefined): string {
-  if (!date) return '';
-  const d = new Date(date);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
-}
-
 export default function RequestDetail() {
   const { toast } = useToast();
+  const { formatDate, formatDateTime } = useTimezone();
   const [, params] = useRoute("/requests/:id");
   const requestId = params?.id;
   const [addDocDialogOpen, setAddDocDialogOpen] = useState(false);
@@ -1044,7 +1034,7 @@ export default function RequestDetail() {
                       <TableBody>
                         {scheduledEvents.map((event) => (
                           <TableRow key={event.id} data-testid={`row-session-${event.id}`}>
-                            <TableCell>{new Date(event.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</TableCell>
+                            <TableCell>{formatDate(event.date)}</TableCell>
                             <TableCell>{event.startTime} - {event.endTime}</TableCell>
                             <TableCell className="font-medium">{event.title}</TableCell>
                             <TableCell>

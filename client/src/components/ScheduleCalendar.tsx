@@ -12,6 +12,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTimezone } from "@/contexts/TimezoneContext";
 
 interface ScheduleEvent {
   id: string;
@@ -44,6 +45,7 @@ export function ScheduleCalendar({
 }: ScheduleCalendarProps) {
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
   const [currentDate, setCurrentDate] = useState(new Date());
+  const { formatMonthDay, getDateParts } = useTimezone();
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -63,12 +65,11 @@ export function ScheduleCalendar({
 
   const getEventsForDay = (day: number) => {
     return events.filter((event) => {
-      const eventDate = new Date(event.date);
-      // Use UTC methods to match how dates are stored in the database
+      const eventParts = getDateParts(event.date);
       return (
-        eventDate.getUTCDate() === day &&
-        eventDate.getUTCMonth() === month &&
-        eventDate.getUTCFullYear() === year
+        eventParts.day === day &&
+        eventParts.month === month &&
+        eventParts.year === year
       );
     });
   };
@@ -174,11 +175,7 @@ export function ScheduleCalendar({
             >
               <div className="min-w-[100px]">
                 <p className="text-sm font-medium">
-                  {new Date(event.date).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    timeZone: "UTC",
-                  })}
+                  {formatMonthDay(event.date)}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {event.startTime} - {event.endTime}

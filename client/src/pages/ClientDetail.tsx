@@ -59,6 +59,7 @@ import {
 import { StatusBadge } from "@/components/StatusBadge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import type { Client, Engagement, ClientDocument } from "@shared/schema";
 
 const documentTypes = [
@@ -71,14 +72,9 @@ const documentTypes = [
   { value: "other", label: "Other" },
 ];
 
-function formatDate(date: Date | string | null | undefined): string {
-  if (!date) return 'N/A';
-  const d = new Date(date);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-}
-
 export default function ClientDetail() {
   const { toast } = useToast();
+  const { formatDate } = useTimezone();
   const [, params] = useRoute("/clients/:id");
   const clientId = params?.id;
   const [addDocDialogOpen, setAddDocDialogOpen] = useState(false);

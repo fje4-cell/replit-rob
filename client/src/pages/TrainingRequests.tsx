@@ -15,6 +15,7 @@ import { Link, useLocation } from "wouter";
 import { Plus, Search, Filter, AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { Engagement, Client, User, ScheduledEvent } from "@shared/schema";
+import { useTimezone } from "@/contexts/TimezoneContext";
 
 type EngagementWithRelations = Engagement & { client?: Client; manager?: User };
 
@@ -25,12 +26,6 @@ function getInitials(name: string): string {
     .join('')
     .toUpperCase()
     .slice(0, 2);
-}
-
-function formatDate(date: Date | string | null | undefined): string {
-  if (!date) return 'TBD';
-  const d = new Date(date);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
 function getStageFromStatus(status: string): string {
@@ -85,6 +80,7 @@ export default function TrainingRequests() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [modeFilter, setModeFilter] = useState("all");
+  const { formatDate } = useTimezone();
 
   const { data: engagements = [], isLoading, error } = useQuery<EngagementWithRelations[]>({
     queryKey: ['/api/engagements'],

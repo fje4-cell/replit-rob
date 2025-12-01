@@ -49,6 +49,20 @@ export function formatDateTime(date: Date | string | null | undefined, timezone:
   });
 }
 
+export function formatTime(date: Date | string | null | undefined, timezone: string = "UTC"): string {
+  if (!date) return "";
+  
+  const dateObj = typeof date === "string" ? new Date(date) : date;
+  
+  if (isNaN(dateObj.getTime())) return "";
+  
+  return dateObj.toLocaleTimeString("en-US", {
+    timeZone: timezone,
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export function formatDateShort(date: Date | string | null | undefined, timezone: string = "UTC"): string {
   if (!date) return "";
   

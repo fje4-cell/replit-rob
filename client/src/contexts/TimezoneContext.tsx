@@ -7,6 +7,7 @@ import {
   formatDateShort as formatDateShortUtil,
   formatMonthDay as formatMonthDayUtil,
   formatFullDate as formatFullDateUtil,
+  formatTime as formatTimeUtil,
   getDatePartsInTimezone,
   isSameDayInTimezone,
 } from "@/lib/date";
@@ -19,6 +20,7 @@ interface TimezoneContextValue {
   formatDateShort: (date: Date | string | null | undefined) => string;
   formatMonthDay: (date: Date | string | null | undefined) => string;
   formatFullDate: (date: Date | string | null | undefined) => string;
+  formatTime: (date: Date | string | null | undefined) => string;
   getDateParts: (date: Date | string) => { year: number; month: number; day: number };
   isSameDay: (date1: Date | string, date2: Date | string) => boolean;
 }
@@ -41,6 +43,7 @@ export function TimezoneProvider({ children }: { children: ReactNode }) {
     formatDateShort: (date) => formatDateShortUtil(date, timezone),
     formatMonthDay: (date) => formatMonthDayUtil(date, timezone),
     formatFullDate: (date) => formatFullDateUtil(date, timezone),
+    formatTime: (date) => formatTimeUtil(date, timezone),
     getDateParts: (date) => getDatePartsInTimezone(date, timezone),
     isSameDay: (date1, date2) => isSameDayInTimezone(date1, date2, timezone),
   };

@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import type { User as UserType, TrainerAvailability, ScheduledEvent, Engagement } from "@shared/schema";
 
 type ScheduleEvent = {
@@ -133,18 +134,13 @@ const blockReasons = [
   { value: "other", label: "Other" },
 ];
 
-function formatDate(date: Date | string | null | undefined): string {
-  if (!date) return 'N/A';
-  const d = new Date(date);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-}
-
 type EngagementWithClient = Engagement & {
   client?: { id: string; name: string } | null;
 };
 
 export default function Schedule() {
   const { toast } = useToast();
+  const { formatDate, formatFullDate } = useTimezone();
   const [activeTab, setActiveTab] = useState("calendar");
   const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -503,13 +499,7 @@ export default function Schedule() {
                       <span>Date</span>
                     </div>
                     <p className="font-medium" data-testid="text-event-date">
-                      {new Date(selectedEvent.date).toLocaleDateString("en-US", {
-                        weekday: "long",
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                        timeZone: "UTC",
-                      })}
+                      {formatFullDate(selectedEvent.date)}
                     </p>
                   </div>
 

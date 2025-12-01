@@ -39,6 +39,7 @@ import {
 import { Plus, MoreHorizontal, Search, Shield, Mail, UserCog } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import type { User } from "@shared/schema";
 
 const roleLabels: Record<string, string> = {
@@ -48,27 +49,28 @@ const roleLabels: Record<string, string> = {
   finance: "Finance",
 };
 
-function formatLastLogin(date: Date | string | null): string {
-  if (!date) return "Never";
-  const d = new Date(date);
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  
-  if (diffDays === 0) {
-    return `Today, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  } else if (diffDays === 1) {
-    return `Yesterday, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-  } else {
-    return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
-  }
-}
-
 export default function Team() {
   const { toast } = useToast();
+  const { formatDate, formatTime } = useTimezone();
   const [searchQuery, setSearchQuery] = useState("");
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [newMember, setNewMember] = useState({ email: "", role: "trainer", name: "" });
+
+  const formatLastLogin = (date: Date | string | null): string => {
+    if (!date) return "Never";
+    const d = new Date(date);
+    const now = new Date();
+    const diffMs = now.getTime() - d.getTime();
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    
+    if (diffDays === 0) {
+      return `Today, ${formatTime(d)}`;
+    } else if (diffDays === 1) {
+      return `Yesterday, ${formatTime(d)}`;
+    } else {
+      return formatDate(date);
+    }
+  };
 
   const { data: users = [], isLoading } = useQuery<User[]>({
     queryKey: ['/api/users'],

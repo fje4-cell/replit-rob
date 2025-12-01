@@ -80,6 +80,15 @@ Four roles with different permissions:
 ## Recent Changes
 
 ### December 1, 2024 (Latest)
+- **Configurable Timezone Feature**:
+  - Added systemSettings table to store application-wide settings including timezone
+  - Created TimezoneProvider context (`client/src/contexts/TimezoneContext.tsx`) for centralized timezone management
+  - Built date formatting utilities (`client/src/lib/date.ts`) with `formatDate`, `formatMonthDay`, and `formatDateTime` functions
+  - Added timezone selector UI in Settings page (Dashboard tab) with common IANA timezone options
+  - Refactored 10+ components to use timezone context for consistent date display:
+    - Dashboard, TrainingRequests, Schedule, ScheduleCalendar
+    - ClientDetail, RequestDetail, Team, Templates, SlotFinder
+  - Settings API (`/api/settings`) for GET/PUT operations with single-row configuration
 - Added Attendees tab to Training Requests with full CRUD operations and Excel import capability
 - Created Cost Categories management in Settings (Finance/Training Manager roles)
 - Added Cancel and Archive actions for engagements via dropdown menu

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,7 @@ const DAYS_OF_WEEK = [
 
 export function SlotFinder() {
   const { toast } = useToast();
+  const { formatDate } = useTimezone();
   const [criteria, setCriteria] = useState<SlotCriteria>({
     startDate: "",
     endDate: "",
@@ -126,11 +128,7 @@ export function SlotFinder() {
       const dateStr = current.toISOString().split('T')[0];
       
       if (selectedDays.includes(dayOfWeek === 0 ? 7 : dayOfWeek) && !blockedDates.has(dateStr)) {
-        const formattedDate = current.toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        });
+        const formattedDate = formatDate(current);
 
         let startTime = "9:00 AM";
         let endTime = "1:00 PM";

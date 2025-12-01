@@ -15,6 +15,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import type { Engagement, Client, User, ScheduledEvent } from "@shared/schema";
+import { useTimezone } from "@/contexts/TimezoneContext";
 
 type EngagementWithRelations = Engagement & { client?: Client; manager?: User };
 
@@ -70,18 +71,6 @@ const getInitials = (name: string | null | undefined): string => {
   return name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
 };
 
-const formatDate = (date: Date | string | null | undefined): string => {
-  if (!date) return "TBD";
-  const d = new Date(date);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-};
-
-const formatEventDate = (date: Date | string | null | undefined): string => {
-  if (!date) return "TBD";
-  const d = new Date(date);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-};
-
 const formatTime = (startTime: string | null | undefined, endTime: string | null | undefined): string => {
   if (!startTime || !endTime) return "TBD";
   const formatTimeStr = (time: string) => {
@@ -96,6 +85,7 @@ const formatTime = (startTime: string | null | undefined, endTime: string | null
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
+  const { formatDate, formatMonthDay } = useTimezone();
 
   const { data: engagements = [], isLoading: engagementsLoading } = useQuery<EngagementWithRelations[]>({
     queryKey: ['/api/engagements'],
@@ -159,7 +149,7 @@ export default function Dashboard() {
       id: event.id,
       title: event.title || engagement?.title || "Training Session",
       client: engagement?.client?.name || "Unknown Client",
-      date: formatEventDate(event.date),
+      date: formatMonthDay(event.date),
       time: formatTime(event.startTime, event.endTime),
       mode: mapDeliveryMode(event.mode) as "Virtual" | "On-site" | "Hybrid",
       location: event.location || undefined,

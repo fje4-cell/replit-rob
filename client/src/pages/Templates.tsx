@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTimezone } from "@/contexts/TimezoneContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -137,6 +138,7 @@ type Template = {
 
 export default function Templates() {
   const { toast } = useToast();
+  const { formatDate } = useTimezone();
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -219,7 +221,7 @@ export default function Templates() {
           ? { 
               ...t, 
               ...editTemplate,
-              updatedAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+              updatedAt: formatDate(new Date())
             } 
           : t
       ));
