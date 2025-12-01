@@ -16,6 +16,7 @@ import {
   systemSettings,
   engagementEmails,
   unassignedEmails,
+  invoices,
   type User,
   type InsertUser,
   type Client,
@@ -46,6 +47,8 @@ import {
   type InsertEngagementEmail,
   type UnassignedEmail,
   type InsertUnassignedEmail,
+  type Invoice,
+  type InsertInvoice,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -130,6 +133,27 @@ export interface IStorage {
   emailExists(messageId: string): Promise<boolean>;
   getUnassignedEmails(): Promise<UnassignedEmail[]>;
   createUnassignedEmail(email: InsertUnassignedEmail): Promise<UnassignedEmail>;
+
+  // Invoicing
+  getInvoices(filters?: { 
+    includeArchived?: boolean; 
+    year?: number; 
+    quarter?: number; 
+    month?: number;
+  }): Promise<(Invoice & { engagement?: Engagement & { client?: Client } })[]>;
+  getInvoice(id: string): Promise<(Invoice & { engagement?: Engagement & { client?: Client } }) | undefined>;
+  getInvoicesByEngagement(engagementId: string): Promise<Invoice[]>;
+  createInvoice(invoice: InsertInvoice): Promise<Invoice>;
+  updateInvoice(id: string, invoice: Partial<InsertInvoice>): Promise<Invoice | undefined>;
+  setInvoiceReadyForFinance(id: string, ready: boolean): Promise<Invoice | undefined>;
+  setInvoiceFinanceProcessed(id: string, processed: boolean, userId?: string): Promise<Invoice | undefined>;
+  generateInvoiceNumber(): Promise<string>;
+  getInvoiceSummary(filters?: { year?: number; quarter?: number; month?: number }): Promise<{
+    pendingRevenue: number;
+    totalRevenue: number;
+    activeCount: number;
+    archivedCount: number;
+  }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -685,6 +709,219 @@ export class DatabaseStorage implements IStorage {
   async createUnassignedEmail(email: InsertUnassignedEmail): Promise<UnassignedEmail> {
     const [created] = await db.insert(unassignedEmails).values(email).returning();
     return created;
+  }
+
+  // Invoicing methods
+  async getInvoices(filters?: { 
+    includeArchived?: boolean; 
+    year?: number; 
+    quarter?: number; 
+    month?: number;
+  }): Promise<(Invoice & { engagement?: Engagement & { client?: Client } })[]> {
+    const conditions = [];
+    
+    // By default, exclude archived (financeProcessed = true) invoices
+    if (!filters?.includeArchived) {
+      conditions.push(eq(invoices.financeProcessed, false));
+    }
+
+    // Filter by year, quarter, month based on invoiceDate
+    if (filters?.year) {
+      const startOfYear = new Date(filters.year, 0, 1);
+      const endOfYear = new Date(filters.year + 1, 0, 1);
+      conditions.push(gte(invoices.invoiceDate, startOfYear));
+      conditions.push(lte(invoices.invoiceDate, endOfYear));
+    }
+
+    if (filters?.quarter && filters?.year) {
+      const startMonth = (filters.quarter - 1) * 3;
+      const startOfQuarter = new Date(filters.year, startMonth, 1);
+      const endOfQuarter = new Date(filters.year, startMonth + 3, 1);
+      conditions.push(gte(invoices.invoiceDate, startOfQuarter));
+      conditions.push(lte(invoices.invoiceDate, endOfQuarter));
+    }
+
+    if (filters?.month && filters?.year) {
+      const startOfMonth = new Date(filters.year, filters.month - 1, 1);
+      const endOfMonth = new Date(filters.year, filters.month, 1);
+      conditions.push(gte(invoices.invoiceDate, startOfMonth));
+      conditions.push(lte(invoices.invoiceDate, endOfMonth));
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const results = await db
+      .select()
+      .from(invoices)
+      .leftJoin(engagements, eq(invoices.engagementId, engagements.id))
+      .leftJoin(clients, eq(engagements.clientId, clients.id))
+      .where(whereClause)
+      .orderBy(desc(invoices.invoiceDate));
+
+    return results.map(row => ({
+      ...row.invoices,
+      engagement: row.engagements ? {
+        ...row.engagements,
+        client: row.clients || undefined
+      } : undefined
+    }));
+  }
+
+  async getInvoice(id: string): Promise<(Invoice & { engagement?: Engagement & { client?: Client } }) | undefined> {
+    const [result] = await db
+      .select()
+      .from(invoices)
+      .leftJoin(engagements, eq(invoices.engagementId, engagements.id))
+      .leftJoin(clients, eq(engagements.clientId, clients.id))
+      .where(eq(invoices.id, id));
+
+    if (!result) return undefined;
+
+    return {
+      ...result.invoices,
+      engagement: result.engagements ? {
+        ...result.engagements,
+        client: result.clients || undefined
+      } : undefined
+    };
+  }
+
+  async getInvoicesByEngagement(engagementId: string): Promise<Invoice[]> {
+    return db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.engagementId, engagementId))
+      .orderBy(desc(invoices.invoiceDate));
+  }
+
+  async createInvoice(invoice: InsertInvoice): Promise<Invoice> {
+    const invoiceNumber = await this.generateInvoiceNumber();
+    const [created] = await db.insert(invoices).values({
+      ...invoice,
+      invoiceNumber
+    }).returning();
+    return created;
+  }
+
+  async updateInvoice(id: string, invoice: Partial<InsertInvoice>): Promise<Invoice | undefined> {
+    const [updated] = await db
+      .update(invoices)
+      .set({ ...invoice, updatedAt: new Date() })
+      .where(eq(invoices.id, id))
+      .returning();
+    return updated;
+  }
+
+  async setInvoiceReadyForFinance(id: string, ready: boolean): Promise<Invoice | undefined> {
+    const [updated] = await db
+      .update(invoices)
+      .set({
+        readyForFinance: ready,
+        readyForFinanceAt: ready ? new Date() : null,
+        updatedAt: new Date()
+      })
+      .where(eq(invoices.id, id))
+      .returning();
+    return updated;
+  }
+
+  async setInvoiceFinanceProcessed(id: string, processed: boolean, userId?: string): Promise<Invoice | undefined> {
+    const [updated] = await db
+      .update(invoices)
+      .set({
+        financeProcessed: processed,
+        financeProcessedAt: processed ? new Date() : null,
+        financeProcessedBy: processed ? (userId || null) : null,
+        updatedAt: new Date()
+      })
+      .where(eq(invoices.id, id))
+      .returning();
+    return updated;
+  }
+
+  async generateInvoiceNumber(): Promise<string> {
+    const year = new Date().getFullYear();
+    const prefix = `INV-${year}-`;
+    
+    // Get the highest existing invoice number for this year
+    const [latest] = await db
+      .select({ invoiceNumber: invoices.invoiceNumber })
+      .from(invoices)
+      .where(like(invoices.invoiceNumber, `${prefix}%`))
+      .orderBy(desc(invoices.invoiceNumber))
+      .limit(1);
+
+    let nextNumber = 1;
+    if (latest) {
+      const match = latest.invoiceNumber.match(/INV-\d{4}-(\d+)/);
+      if (match) {
+        nextNumber = parseInt(match[1], 10) + 1;
+      }
+    }
+
+    return `${prefix}${nextNumber.toString().padStart(3, "0")}`;
+  }
+
+  async getInvoiceSummary(filters?: { year?: number; quarter?: number; month?: number }): Promise<{
+    pendingRevenue: number;
+    totalRevenue: number;
+    activeCount: number;
+    archivedCount: number;
+  }> {
+    const conditions = [];
+
+    // Filter by period if specified
+    if (filters?.year) {
+      const startOfYear = new Date(filters.year, 0, 1);
+      const endOfYear = new Date(filters.year + 1, 0, 1);
+      conditions.push(gte(invoices.invoiceDate, startOfYear));
+      conditions.push(lte(invoices.invoiceDate, endOfYear));
+    }
+
+    if (filters?.quarter && filters?.year) {
+      const startMonth = (filters.quarter - 1) * 3;
+      const startOfQuarter = new Date(filters.year, startMonth, 1);
+      const endOfQuarter = new Date(filters.year, startMonth + 3, 1);
+      conditions.push(gte(invoices.invoiceDate, startOfQuarter));
+      conditions.push(lte(invoices.invoiceDate, endOfQuarter));
+    }
+
+    if (filters?.month && filters?.year) {
+      const startOfMonth = new Date(filters.year, filters.month - 1, 1);
+      const endOfMonth = new Date(filters.year, filters.month, 1);
+      conditions.push(gte(invoices.invoiceDate, startOfMonth));
+      conditions.push(lte(invoices.invoiceDate, endOfMonth));
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const allInvoices = await db
+      .select()
+      .from(invoices)
+      .where(whereClause);
+
+    // Pending Revenue: readyForFinance = false AND financeProcessed = false
+    const pendingRevenue = allInvoices
+      .filter(inv => !inv.readyForFinance && !inv.financeProcessed)
+      .reduce((sum, inv) => sum + parseFloat(inv.amount || "0"), 0);
+
+    // Total Revenue: readyForFinance = true (regardless of financeProcessed)
+    const totalRevenue = allInvoices
+      .filter(inv => inv.readyForFinance)
+      .reduce((sum, inv) => sum + parseFloat(inv.amount || "0"), 0);
+
+    // Active: not financeProcessed
+    const activeCount = allInvoices.filter(inv => !inv.financeProcessed).length;
+
+    // Archived: financeProcessed = true
+    const archivedCount = allInvoices.filter(inv => inv.financeProcessed).length;
+
+    return {
+      pendingRevenue,
+      totalRevenue,
+      activeCount,
+      archivedCount
+    };
   }
 }
 

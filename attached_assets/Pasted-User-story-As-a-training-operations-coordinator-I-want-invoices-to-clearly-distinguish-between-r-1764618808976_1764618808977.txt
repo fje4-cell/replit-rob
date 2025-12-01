@@ -1,0 +1,95 @@
+User story:
+As a training operations coordinator,
+I want invoices to clearly distinguish between revenue that is still pending and revenue that is ready for finance,
+So that I can see how much money is in the pipeline vs. ready to be processed, without tracking “overdue” inside this app.
+
+Business rules:
+- Each invoice has:
+  - A monetary amount.
+  - A "Ready for Finance" flag (boolean).
+  - A "Finance Processed / Closed" flag (boolean or equivalent).
+  - A date field that can be used for annual, quarterly, and monthly rollups (you should propose and document which date you use, e.g., invoiceDate or readyForFinanceDate).
+
+- Pending Revenue:
+  - Pending Revenue is the sum of amounts on invoices that:
+    - Are NOT marked "Ready for Finance" (Ready for Finance = false), and
+    - Are NOT closed/processed by finance (Finance Processed = false).
+  - Pending Revenue should NOT include any invoices that are marked Ready for Finance = true.
+  - Pending Revenue should NOT include any invoice that is marked as closed/processed.
+
+- Total Revenue:
+  - Total Revenue is the sum of amounts on invoices that:
+    - Have Ready for Finance = true.
+  - Once an invoice is marked Ready for Finance = true, its amount should be removed from Pending Revenue and added to Total Revenue.
+  - When finance later marks the invoice as closed/processed, the invoice should remain included in Total Revenue for reporting purposes (annual, quarterly, monthly), but should no longer be counted in Pending Revenue.
+
+- Overdue:
+  - There is NO overdue bucket or overdue logic in this system.
+  - The TMS does NOT track overdue invoices; that is the responsibility of the finance system.
+
+- Closing / archiving behavior:
+  - There should be a “Finance Processed” or “Closed” toggle on each invoice.
+  - When an invoice is marked closed:
+    - It is removed from the default “active invoices” list.
+    - It can still be found when explicitly searching or filtering for “archived/closed” invoices.
+    - Its amount remains part of Total Revenue for relevant reporting periods.
+
+- Reporting / rollups:
+  - The system should support Total Revenue rollups by year, quarter, and month.
+  - These rollups should continue to include invoices that have been closed/processed.
+  - There is no overdue bucket in any view.
+
+Acceptance criteria (Given/When/Then):
+
+1) Pending vs Total Revenue calculation:
+- Given there are multiple invoices with various amounts
+  And some invoices have Ready for Finance = false and Finance Processed = false
+  And some invoices have Ready for Finance = true and Finance Processed = false
+  And some invoices have Ready for Finance = true and Finance Processed = true
+- When I view the revenue summary
+- Then Pending Revenue equals the sum of all invoices where Ready for Finance = false and Finance Processed = false
+- And Total Revenue equals the sum of all invoices where Ready for Finance = true (regardless of Finance Processed)
+- And no other invoices are included in these sums.
+
+2) Toggling Ready for Finance:
+- Given an invoice currently has Ready for Finance = false and Finance Processed = false
+  And its amount is included in Pending Revenue and not in Total Revenue
+- When I toggle Ready for Finance to true
+- Then that invoice’s amount is removed from Pending Revenue
+- And the same amount is added to Total Revenue
+- And this change is reflected immediately in the revenue summary.
+
+3) Closing an invoice:
+- Given an invoice has Ready for Finance = true and Finance Processed = false
+  And its amount is included in Total Revenue
+  And it appears in the default "active invoices" list
+- When I toggle Finance Processed/Closed to true
+- Then the invoice is removed from the default active invoice list
+- And it is still available when I filter/search for archived/closed invoices
+- And its amount remains included in Total Revenue for the appropriate reporting periods
+- And it is NOT included in Pending Revenue.
+
+4) No overdue logic:
+- Given there are invoices with various dates and statuses
+- When I view any invoice or revenue screen
+- Then there is no explicit “overdue” field, label, or calculation
+- And the system does not categorize invoices as overdue.
+
+5) Time-based rollups:
+- Given there are invoices in different months, quarters, and years
+  And some of them are closed/processed
+- When I view a revenue summary for a specific year, quarter, or month
+- Then Total Revenue for that period includes all invoices with Ready for Finance = true in that period (regardless of whether they are closed)
+- And Pending Revenue includes only invoices in that period that are Ready for Finance = false and Finance Processed = false
+- And closed invoices remain in Total Revenue for the periods they belong to.
+
+Implementation notes:
+- Reuse or extend existing invoice data structures if they exist (e.g., adding ReadyForFinance and FinanceProcessed/Closed flags).
+- Make sure the default invoice list only shows "active" invoices (not closed), but provide a clear way to view archived/closed invoices.
+- Make sure any new fields are persisted in the database and surfaced in whatever UI exists for invoices.
+
+Before you start coding, if any of the following are unclear, ask clarifying questions:
+- Which date field to use for annual/quarterly/monthly rollups.
+- Whether any roles (e.g., “finance”) should be able to see different invoice views.
+- How the current invoice UI/API is structured and where to integrate the new logic.
+- Any naming conventions you want for flags, status fields, or API endpoints.

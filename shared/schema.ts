@@ -231,22 +231,18 @@ export const insertTemplateSchema = createInsertSchema(templates).omit({
 export type InsertTemplate = z.infer<typeof insertTemplateSchema>;
 export type Template = typeof templates.$inferSelect;
 
-export const invoiceStatusEnum = z.enum(["draft", "sent_to_finance", "invoiced", "paid", "overdue"]);
-export type InvoiceStatus = z.infer<typeof invoiceStatusEnum>;
-
 export const invoices = pgTable("invoices", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   invoiceNumber: text("invoice_number").notNull().unique(),
   engagementId: varchar("engagement_id").notNull().references(() => engagements.id),
   amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
-  status: text("status").notNull().default("draft"),
-  issueDate: timestamp("issue_date").defaultNow(),
-  dueDate: timestamp("due_date"),
-  sentToFinanceAt: timestamp("sent_to_finance_at"),
-  financeActionTakenAt: timestamp("finance_action_taken_at"),
-  financeActionBy: varchar("finance_action_by").references(() => users.id),
+  invoiceDate: timestamp("invoice_date").defaultNow(),
+  readyForFinance: boolean("ready_for_finance").default(false),
+  readyForFinanceAt: timestamp("ready_for_finance_at"),
+  financeProcessed: boolean("finance_processed").default(false),
+  financeProcessedAt: timestamp("finance_processed_at"),
+  financeProcessedBy: varchar("finance_processed_by").references(() => users.id),
   financeNotes: text("finance_notes"),
-  paidDate: timestamp("paid_date"),
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
