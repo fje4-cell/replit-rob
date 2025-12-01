@@ -168,7 +168,6 @@ export default function RequestDetail() {
     notes: "",
     isCustomized: false,
     customizationNotes: "",
-    preferredStartDate: "",
   });
   const [addAttendeeDialogOpen, setAddAttendeeDialogOpen] = useState(false);
   const [newAttendee, setNewAttendee] = useState({ name: "", email: "", position: "" });
@@ -595,7 +594,6 @@ export default function RequestDetail() {
                 notes: engagement.notes || "",
                 isCustomized: engagement.isCustomized || false,
                 customizationNotes: engagement.customizationNotes || "",
-                preferredStartDate: engagement.preferredStartDate ? new Date(engagement.preferredStartDate).toISOString().split('T')[0] : "",
               });
               setEditEngagementDialogOpen(true);
             }}
@@ -684,7 +682,7 @@ export default function RequestDetail() {
                 <p className="text-sm text-muted-foreground">Initial Request Date</p>
                 <div className="flex items-center gap-1 mt-1">
                   <Calendar className="h-4 w-4 text-muted-foreground" />
-                  <span>{formatDate(engagement.preferredStartDate)}</span>
+                  <span>{formatDate(engagement.createdAt)}</span>
                 </div>
               </div>
               <div>
@@ -1677,16 +1675,6 @@ Jane Smith, jane@example.com, Developer"
                 onChange={(e) => setEditedEngagement({ ...editedEngagement, title: e.target.value })}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="eng-request-date">Initial Request Date</Label>
-              <Input
-                id="eng-request-date"
-                data-testid="input-eng-request-date"
-                type="date"
-                value={editedEngagement.preferredStartDate}
-                onChange={(e) => setEditedEngagement({ ...editedEngagement, preferredStartDate: e.target.value })}
-              />
-            </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="eng-mode">Delivery Mode</Label>
@@ -1778,7 +1766,6 @@ Jane Smith, jane@example.com, Developer"
                   notes: editedEngagement.notes,
                   isCustomized: editedEngagement.isCustomized,
                   customizationNotes: editedEngagement.customizationNotes,
-                  preferredStartDate: editedEngagement.preferredStartDate ? new Date(editedEngagement.preferredStartDate) : undefined,
                 };
                 updateEngagementMutation.mutate(updates, {
                   onSuccess: () => setEditEngagementDialogOpen(false),
