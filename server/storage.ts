@@ -81,6 +81,7 @@ export interface IStorage {
   createCommunication(comm: InsertCommunication): Promise<Communication>;
 
   getEngagementCosts(engagementId: string): Promise<EngagementCost[]>;
+  getEngagementCostsTotal(engagementId: string): Promise<{ total: number; costs: EngagementCost[] }>;
   createEngagementCost(cost: InsertEngagementCost): Promise<EngagementCost>;
   updateEngagementCost(id: string, cost: Partial<InsertEngagementCost>): Promise<EngagementCost | undefined>;
   deleteEngagementCost(id: string): Promise<boolean>;
@@ -385,6 +386,16 @@ export class DatabaseStorage implements IStorage {
       .from(engagementCosts)
       .where(eq(engagementCosts.engagementId, engagementId))
       .orderBy(desc(engagementCosts.createdAt));
+  }
+
+  async getEngagementCostsTotal(engagementId: string): Promise<{ total: number; costs: EngagementCost[] }> {
+    const costs = await this.getEngagementCosts(engagementId);
+    const total = costs.reduce((sum, cost) => {
+      const amount = parseFloat(cost.amount || "0");
+      const quantity = cost.quantity || 1;
+      return sum + (amount * quantity);
+    }, 0);
+    return { total, costs };
   }
 
   async createEngagementCost(cost: InsertEngagementCost): Promise<EngagementCost> {

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import type { EngagementCost } from "@shared/schema";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +81,28 @@ export default function Invoicing() {
     invoiceDate: new Date().toISOString().split("T")[0],
     notes: "",
   });
+  const [engagementCosts, setEngagementCosts] = useState<{ total: number; costs: EngagementCost[] } | null>(null);
+  const [loadingCosts, setLoadingCosts] = useState(false);
+
+  // Fetch costs when engagement is selected
+  useEffect(() => {
+    if (newInvoice.engagementId) {
+      setLoadingCosts(true);
+      fetch(`/api/engagements/${newInvoice.engagementId}/costs/total`)
+        .then(res => res.json())
+        .then(data => {
+          setEngagementCosts(data);
+          // Auto-populate amount if there are costs
+          if (data.total > 0 && !newInvoice.amount) {
+            setNewInvoice(prev => ({ ...prev, amount: data.total.toFixed(2) }));
+          }
+        })
+        .catch(() => setEngagementCosts(null))
+        .finally(() => setLoadingCosts(false));
+    } else {
+      setEngagementCosts(null);
+    }
+  }, [newInvoice.engagementId]);
 
   const buildQueryParams = () => {
     const params = new URLSearchParams();
@@ -129,6 +152,7 @@ export default function Invoicing() {
       toast({ title: "Invoice Created", description: "Invoice has been created successfully." });
       setCreateDialogOpen(false);
       setNewInvoice({ engagementId: "", amount: "", invoiceDate: new Date().toISOString().split("T")[0], notes: "" });
+      setEngagementCosts(null);
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to create invoice.", variant: "destructive" });
@@ -276,7 +300,7 @@ export default function Invoicing() {
                 <Label htmlFor="invoice-engagement">Engagement</Label>
                 <Select
                   value={newInvoice.engagementId}
-                  onValueChange={(value) => setNewInvoice({ ...newInvoice, engagementId: value })}
+                  onValueChange={(value) => setNewInvoice({ ...newInvoice, engagementId: value, amount: "" })}
                 >
                   <SelectTrigger data-testid="select-invoice-engagement">
                     <SelectValue placeholder="Select engagement" />
@@ -290,6 +314,32 @@ export default function Invoicing() {
                   </SelectContent>
                 </Select>
               </div>
+              
+              {newInvoice.engagementId && (
+                <div className="rounded-md border p-3 bg-muted/50">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-medium">Engagement Costs</span>
+                    {loadingCosts && <span className="text-xs text-muted-foreground">Loading...</span>}
+                  </div>
+                  {engagementCosts && engagementCosts.costs.length > 0 ? (
+                    <div className="space-y-1">
+                      {engagementCosts.costs.map((cost) => (
+                        <div key={cost.id} className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">{cost.description} ({cost.category})</span>
+                          <span>${parseFloat(cost.amount).toFixed(2)} × {cost.quantity || 1}</span>
+                        </div>
+                      ))}
+                      <div className="flex justify-between text-sm font-medium pt-2 border-t mt-2">
+                        <span>Total Costs</span>
+                        <span className="text-primary">${engagementCosts.total.toFixed(2)}</span>
+                      </div>
+                    </div>
+                  ) : !loadingCosts ? (
+                    <p className="text-sm text-muted-foreground">No costs recorded for this engagement</p>
+                  ) : null}
+                </div>
+              )}
+
               <div className="space-y-2">
                 <Label htmlFor="invoice-amount">Amount</Label>
                 <Input
@@ -300,6 +350,17 @@ export default function Invoicing() {
                   onChange={(e) => setNewInvoice({ ...newInvoice, amount: e.target.value })}
                   data-testid="input-invoice-amount"
                 />
+                {engagementCosts && engagementCosts.total > 0 && newInvoice.amount !== engagementCosts.total.toFixed(2) && (
+                  <Button 
+                    type="button" 
+                    variant="ghost" 
+                    size="sm" 
+                    className="h-auto p-0 text-xs text-primary"
+                    onClick={() => setNewInvoice(prev => ({ ...prev, amount: engagementCosts.total.toFixed(2) }))}
+                  >
+                    Use total costs (${engagementCosts.total.toFixed(2)})
+                  </Button>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="invoice-date">Invoice Date</Label>
@@ -547,7 +608,7 @@ export default function Invoicing() {
                           id: invoice.id, 
                           ready: !invoice.readyForFinance 
                         })}
-                        disabled={setReadyForFinanceMutation.isPending || invoice.financeProcessed}
+                        disabled={setReadyForFinanceMutation.isPending || !!invoice.financeProcessed}
                         data-testid={`button-ready-finance-${invoice.id}`}
                       >
                         {invoice.readyForFinance ? (

@@ -431,6 +431,16 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/engagements/:engagementId/costs/total", async (req: Request, res: Response) => {
+    try {
+      const result = await storage.getEngagementCostsTotal(req.params.engagementId);
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching engagement costs total:", error);
+      res.status(500).json({ error: "Failed to fetch engagement costs total" });
+    }
+  });
+
   app.post("/api/engagements/:engagementId/costs", async (req: Request, res: Response) => {
     try {
       const parsed = insertEngagementCostSchema.safeParse({
