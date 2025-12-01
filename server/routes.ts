@@ -16,6 +16,9 @@ import {
   insertCostCategorySchema,
   insertSystemSettingsSchema,
   insertInvoiceSchema,
+  insertFeedbackSurveySchema,
+  insertSurveyResponseSchema,
+  insertImprovementItemSchema,
 } from "@shared/schema";
 import { z } from "zod";
 
@@ -1064,6 +1067,213 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error processing inbound email:", error);
       res.status(500).json({ error: "Failed to process email" });
+    }
+  });
+
+  // Feedback Surveys API
+  app.get("/api/feedback/surveys", async (req: Request, res: Response) => {
+    try {
+      const surveys = await storage.getFeedbackSurveys();
+      res.json(surveys);
+    } catch (error) {
+      console.error("Error fetching feedback surveys:", error);
+      res.status(500).json({ error: "Failed to fetch feedback surveys" });
+    }
+  });
+
+  app.get("/api/feedback/surveys/:id", async (req: Request, res: Response) => {
+    try {
+      const survey = await storage.getFeedbackSurvey(req.params.id);
+      if (!survey) {
+        return res.status(404).json({ error: "Survey not found" });
+      }
+      res.json(survey);
+    } catch (error) {
+      console.error("Error fetching feedback survey:", error);
+      res.status(500).json({ error: "Failed to fetch feedback survey" });
+    }
+  });
+
+  app.post("/api/feedback/surveys", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertFeedbackSurveySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid survey data", details: parsed.error.errors });
+      }
+      
+      // Check if survey already exists for this event
+      const existing = await storage.getFeedbackSurveyByEvent(parsed.data.eventId);
+      if (existing) {
+        return res.status(400).json({ error: "A survey already exists for this event" });
+      }
+      
+      const survey = await storage.createFeedbackSurvey(parsed.data);
+      res.status(201).json(survey);
+    } catch (error) {
+      console.error("Error creating feedback survey:", error);
+      res.status(500).json({ error: "Failed to create feedback survey" });
+    }
+  });
+
+  app.put("/api/feedback/surveys/:id", async (req: Request, res: Response) => {
+    try {
+      const survey = await storage.updateFeedbackSurvey(req.params.id, req.body);
+      if (!survey) {
+        return res.status(404).json({ error: "Survey not found" });
+      }
+      res.json(survey);
+    } catch (error) {
+      console.error("Error updating feedback survey:", error);
+      res.status(500).json({ error: "Failed to update feedback survey" });
+    }
+  });
+
+  app.delete("/api/feedback/surveys/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteFeedbackSurvey(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Survey not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting feedback survey:", error);
+      res.status(500).json({ error: "Failed to delete feedback survey" });
+    }
+  });
+
+  // Survey Responses API
+  app.get("/api/feedback/surveys/:surveyId/responses", async (req: Request, res: Response) => {
+    try {
+      const responses = await storage.getSurveyResponses(req.params.surveyId);
+      res.json(responses);
+    } catch (error) {
+      console.error("Error fetching survey responses:", error);
+      res.status(500).json({ error: "Failed to fetch survey responses" });
+    }
+  });
+
+  app.post("/api/feedback/surveys/:surveyId/responses", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertSurveyResponseSchema.safeParse({
+        ...req.body,
+        surveyId: req.params.surveyId
+      });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid response data", details: parsed.error.errors });
+      }
+      const response = await storage.createSurveyResponse(parsed.data);
+      res.status(201).json(response);
+    } catch (error) {
+      console.error("Error creating survey response:", error);
+      res.status(500).json({ error: "Failed to create survey response" });
+    }
+  });
+
+  app.delete("/api/feedback/responses/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteSurveyResponse(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Response not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting survey response:", error);
+      res.status(500).json({ error: "Failed to delete survey response" });
+    }
+  });
+
+  // Improvement Items API
+  app.get("/api/feedback/improvement-items", async (req: Request, res: Response) => {
+    try {
+      const { surveyId, engagementId, status } = req.query;
+      const filters = {
+        surveyId: surveyId as string | undefined,
+        engagementId: engagementId as string | undefined,
+        status: status as string | undefined
+      };
+      const items = await storage.getImprovementItems(filters);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching improvement items:", error);
+      res.status(500).json({ error: "Failed to fetch improvement items" });
+    }
+  });
+
+  app.post("/api/feedback/improvement-items", async (req: Request, res: Response) => {
+    try {
+      const parsed = insertImprovementItemSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid improvement item data", details: parsed.error.errors });
+      }
+      const item = await storage.createImprovementItem(parsed.data);
+      res.status(201).json(item);
+    } catch (error) {
+      console.error("Error creating improvement item:", error);
+      res.status(500).json({ error: "Failed to create improvement item" });
+    }
+  });
+
+  app.put("/api/feedback/improvement-items/:id", async (req: Request, res: Response) => {
+    try {
+      const item = await storage.updateImprovementItem(req.params.id, req.body);
+      if (!item) {
+        return res.status(404).json({ error: "Improvement item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating improvement item:", error);
+      res.status(500).json({ error: "Failed to update improvement item" });
+    }
+  });
+
+  app.delete("/api/feedback/improvement-items/:id", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteImprovementItem(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Improvement item not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting improvement item:", error);
+      res.status(500).json({ error: "Failed to delete improvement item" });
+    }
+  });
+
+  // Feedback Statistics API
+  app.get("/api/feedback/stats", async (req: Request, res: Response) => {
+    try {
+      const stats = await storage.getFeedbackStats();
+      res.json(stats);
+    } catch (error) {
+      console.error("Error fetching feedback stats:", error);
+      res.status(500).json({ error: "Failed to fetch feedback stats" });
+    }
+  });
+
+  // Get events that don't have surveys yet (for linking)
+  app.get("/api/scheduled-events/without-surveys", async (req: Request, res: Response) => {
+    try {
+      const events = await storage.getScheduledEvents();
+      const surveys = await storage.getFeedbackSurveys();
+      const eventIdsWithSurveys = new Set(surveys.map(s => s.eventId));
+      
+      // Filter to events without surveys and enrich with engagement/client data
+      const eventsWithoutSurveys = await Promise.all(
+        events
+          .filter(e => !eventIdsWithSurveys.has(e.id))
+          .map(async (event) => {
+            const engagement = await storage.getEngagement(event.engagementId);
+            return {
+              ...event,
+              engagement: engagement || undefined
+            };
+          })
+      );
+      
+      res.json(eventsWithoutSurveys);
+    } catch (error) {
+      console.error("Error fetching events without surveys:", error);
+      res.status(500).json({ error: "Failed to fetch events" });
     }
   });
 

@@ -17,6 +17,9 @@ import {
   engagementEmails,
   unassignedEmails,
   invoices,
+  feedbackSurveys,
+  surveyResponses,
+  improvementItems,
   type User,
   type InsertUser,
   type Client,
@@ -49,6 +52,12 @@ import {
   type InsertUnassignedEmail,
   type Invoice,
   type InsertInvoice,
+  type FeedbackSurvey,
+  type InsertFeedbackSurvey,
+  type SurveyResponse,
+  type InsertSurveyResponse,
+  type ImprovementItem,
+  type InsertImprovementItem,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -154,6 +163,35 @@ export interface IStorage {
     totalRevenue: number;
     activeCount: number;
     archivedCount: number;
+  }>;
+
+  // Feedback Surveys
+  getFeedbackSurveys(): Promise<(FeedbackSurvey & { event?: ScheduledEvent & { engagement?: Engagement & { client?: Client } }; trainer?: User })[]>;
+  getFeedbackSurvey(id: string): Promise<(FeedbackSurvey & { event?: ScheduledEvent & { engagement?: Engagement & { client?: Client } }; trainer?: User }) | undefined>;
+  getFeedbackSurveyByEvent(eventId: string): Promise<FeedbackSurvey | undefined>;
+  createFeedbackSurvey(survey: InsertFeedbackSurvey): Promise<FeedbackSurvey>;
+  updateFeedbackSurvey(id: string, survey: Partial<InsertFeedbackSurvey>): Promise<FeedbackSurvey | undefined>;
+  deleteFeedbackSurvey(id: string): Promise<boolean>;
+
+  // Survey Responses
+  getSurveyResponses(surveyId: string): Promise<SurveyResponse[]>;
+  createSurveyResponse(response: InsertSurveyResponse): Promise<SurveyResponse>;
+  deleteSurveyResponse(id: string): Promise<boolean>;
+
+  // Improvement Items
+  getImprovementItems(filters?: { surveyId?: string; engagementId?: string; status?: string }): Promise<(ImprovementItem & { owner?: User })[]>;
+  createImprovementItem(item: InsertImprovementItem): Promise<ImprovementItem>;
+  updateImprovementItem(id: string, item: Partial<InsertImprovementItem>): Promise<ImprovementItem | undefined>;
+  deleteImprovementItem(id: string): Promise<boolean>;
+
+  // Feedback Statistics
+  getFeedbackStats(): Promise<{
+    averageNps: number;
+    averageSatisfaction: number;
+    totalResponses: number;
+    totalParticipants: number;
+    responseRate: number;
+    recommendationRate: number;
   }>;
 }
 
@@ -932,6 +970,172 @@ export class DatabaseStorage implements IStorage {
       totalRevenue,
       activeCount,
       archivedCount
+    };
+  }
+
+  // Feedback Surveys
+  async getFeedbackSurveys(): Promise<(FeedbackSurvey & { event?: ScheduledEvent & { engagement?: Engagement & { client?: Client } }; trainer?: User })[]> {
+    const surveys = await db.select().from(feedbackSurveys).orderBy(desc(feedbackSurveys.createdAt));
+    
+    const result = await Promise.all(surveys.map(async (survey) => {
+      const [event] = await db.select().from(scheduledEvents).where(eq(scheduledEvents.id, survey.eventId));
+      if (!event) return { ...survey, event: undefined, trainer: undefined };
+      
+      const [engagement] = await db.select().from(engagements).where(eq(engagements.id, event.engagementId));
+      const [client] = engagement ? await db.select().from(clients).where(eq(clients.id, engagement.clientId)) : [undefined];
+      const [trainer] = event.trainerId ? await db.select().from(users).where(eq(users.id, event.trainerId)) : [undefined];
+      
+      return {
+        ...survey,
+        event: {
+          ...event,
+          engagement: engagement ? { ...engagement, client } : undefined
+        },
+        trainer
+      };
+    }));
+    
+    return result;
+  }
+
+  async getFeedbackSurvey(id: string): Promise<(FeedbackSurvey & { event?: ScheduledEvent & { engagement?: Engagement & { client?: Client } }; trainer?: User }) | undefined> {
+    const [survey] = await db.select().from(feedbackSurveys).where(eq(feedbackSurveys.id, id));
+    if (!survey) return undefined;
+    
+    const [event] = await db.select().from(scheduledEvents).where(eq(scheduledEvents.id, survey.eventId));
+    if (!event) return { ...survey, event: undefined, trainer: undefined };
+    
+    const [engagement] = await db.select().from(engagements).where(eq(engagements.id, event.engagementId));
+    const [client] = engagement ? await db.select().from(clients).where(eq(clients.id, engagement.clientId)) : [undefined];
+    const [trainer] = event.trainerId ? await db.select().from(users).where(eq(users.id, event.trainerId)) : [undefined];
+    
+    return {
+      ...survey,
+      event: {
+        ...event,
+        engagement: engagement ? { ...engagement, client } : undefined
+      },
+      trainer
+    };
+  }
+
+  async getFeedbackSurveyByEvent(eventId: string): Promise<FeedbackSurvey | undefined> {
+    const [survey] = await db.select().from(feedbackSurveys).where(eq(feedbackSurveys.eventId, eventId));
+    return survey;
+  }
+
+  async createFeedbackSurvey(survey: InsertFeedbackSurvey): Promise<FeedbackSurvey> {
+    const [created] = await db.insert(feedbackSurveys).values(survey).returning();
+    return created;
+  }
+
+  async updateFeedbackSurvey(id: string, survey: Partial<InsertFeedbackSurvey>): Promise<FeedbackSurvey | undefined> {
+    const [updated] = await db
+      .update(feedbackSurveys)
+      .set({ ...survey, updatedAt: new Date() })
+      .where(eq(feedbackSurveys.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteFeedbackSurvey(id: string): Promise<boolean> {
+    await db.delete(surveyResponses).where(eq(surveyResponses.surveyId, id));
+    await db.delete(improvementItems).where(eq(improvementItems.surveyId, id));
+    const result = await db.delete(feedbackSurveys).where(eq(feedbackSurveys.id, id));
+    return result.rowCount > 0;
+  }
+
+  // Survey Responses
+  async getSurveyResponses(surveyId: string): Promise<SurveyResponse[]> {
+    return db.select().from(surveyResponses).where(eq(surveyResponses.surveyId, surveyId)).orderBy(desc(surveyResponses.submittedAt));
+  }
+
+  async createSurveyResponse(response: InsertSurveyResponse): Promise<SurveyResponse> {
+    const [created] = await db.insert(surveyResponses).values(response).returning();
+    return created;
+  }
+
+  async deleteSurveyResponse(id: string): Promise<boolean> {
+    const result = await db.delete(surveyResponses).where(eq(surveyResponses.id, id));
+    return result.rowCount > 0;
+  }
+
+  // Improvement Items
+  async getImprovementItems(filters?: { surveyId?: string; engagementId?: string; status?: string }): Promise<(ImprovementItem & { owner?: User })[]> {
+    const conditions = [];
+    if (filters?.surveyId) conditions.push(eq(improvementItems.surveyId, filters.surveyId));
+    if (filters?.engagementId) conditions.push(eq(improvementItems.engagementId, filters.engagementId));
+    if (filters?.status) conditions.push(eq(improvementItems.status, filters.status));
+    
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const items = await db.select().from(improvementItems).where(whereClause).orderBy(desc(improvementItems.createdAt));
+    
+    const result = await Promise.all(items.map(async (item) => {
+      const [owner] = item.ownerId ? await db.select().from(users).where(eq(users.id, item.ownerId)) : [undefined];
+      return { ...item, owner };
+    }));
+    
+    return result;
+  }
+
+  async createImprovementItem(item: InsertImprovementItem): Promise<ImprovementItem> {
+    const [created] = await db.insert(improvementItems).values(item).returning();
+    return created;
+  }
+
+  async updateImprovementItem(id: string, item: Partial<InsertImprovementItem>): Promise<ImprovementItem | undefined> {
+    const [updated] = await db
+      .update(improvementItems)
+      .set({ ...item, updatedAt: new Date() })
+      .where(eq(improvementItems.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteImprovementItem(id: string): Promise<boolean> {
+    const result = await db.delete(improvementItems).where(eq(improvementItems.id, id));
+    return result.rowCount > 0;
+  }
+
+  // Feedback Statistics
+  async getFeedbackStats(): Promise<{
+    averageNps: number;
+    averageSatisfaction: number;
+    totalResponses: number;
+    totalParticipants: number;
+    responseRate: number;
+    recommendationRate: number;
+  }> {
+    const surveys = await db.select().from(feedbackSurveys);
+    const responses = await db.select().from(surveyResponses);
+    
+    const totalParticipants = surveys.reduce((sum, s) => sum + (s.totalParticipants || 0), 0);
+    const totalResponses = surveys.reduce((sum, s) => sum + (s.respondents || 0), 0);
+    const responseRate = totalParticipants > 0 ? Math.round((totalResponses / totalParticipants) * 100) : 0;
+    
+    const surveysWithNps = surveys.filter(s => s.npsScore !== null);
+    const averageNps = surveysWithNps.length > 0 
+      ? Math.round(surveysWithNps.reduce((sum, s) => sum + (s.npsScore || 0), 0) / surveysWithNps.length)
+      : 0;
+    
+    const surveysWithSatisfaction = surveys.filter(s => s.participantSatisfaction !== null);
+    const averageSatisfaction = surveysWithSatisfaction.length > 0
+      ? Math.round((surveysWithSatisfaction.reduce((sum, s) => sum + (s.participantSatisfaction || 0), 0) / surveysWithSatisfaction.length) * 10) / 10
+      : 0;
+    
+    const responsesWithRecommendation = responses.filter(r => r.wouldRecommend !== null);
+    const recommendingResponses = responsesWithRecommendation.filter(r => r.wouldRecommend === true);
+    const recommendationRate = responsesWithRecommendation.length > 0
+      ? Math.round((recommendingResponses.length / responsesWithRecommendation.length) * 100)
+      : 0;
+    
+    return {
+      averageNps,
+      averageSatisfaction,
+      totalResponses,
+      totalParticipants,
+      responseRate,
+      recommendationRate
     };
   }
 }
