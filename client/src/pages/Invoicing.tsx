@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -11,12 +13,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -36,208 +32,217 @@ import {
 } from "@/components/ui/select";
 import {
   Plus,
-  MoreHorizontal,
   Send,
-  Download,
-  Eye,
   DollarSign,
   Search,
   CheckCircle2,
   Clock,
-  AlertCircle,
+  Archive,
+  FileText,
+  ArrowRight,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useLocation } from "wouter";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import type { Invoice, Engagement, Client } from "@shared/schema";
 
-type InvoiceStatus = "draft" | "sent_to_finance" | "invoiced" | "paid" | "overdue";
-
-interface Invoice {
-  id: string;
-  invoiceNumber: string;
-  client: string;
-  engagement: string;
-  engagementId: string;
-  amount: number;
-  status: InvoiceStatus;
-  issueDate: string;
-  dueDate: string;
-  sentToFinanceAt?: string;
-  financeActionTaken?: boolean;
-  financeNotes?: string;
-  paidDate?: string;
-}
-
-// todo: remove mock functionality
-const mockInvoices: Invoice[] = [
-  {
-    id: "INV-001",
-    invoiceNumber: "INV-2024-042",
-    client: "Acme Corporation",
-    engagement: "AI Workshop",
-    engagementId: "TR-2024-042",
-    amount: 12500,
-    status: "paid",
-    issueDate: "Nov 15, 2024",
-    dueDate: "Dec 15, 2024",
-    sentToFinanceAt: "Nov 16, 2024",
-    financeActionTaken: true,
-    paidDate: "Nov 28, 2024",
-  },
-  {
-    id: "INV-002",
-    invoiceNumber: "INV-2024-043",
-    client: "TechStart Inc",
-    engagement: "Product Strategy",
-    engagementId: "TR-2024-041",
-    amount: 8750,
-    status: "sent_to_finance",
-    issueDate: "Nov 20, 2024",
-    dueDate: "Dec 20, 2024",
-    sentToFinanceAt: "Nov 21, 2024",
-    financeActionTaken: false,
-  },
-  {
-    id: "INV-003",
-    invoiceNumber: "INV-2024-044",
-    client: "Global Solutions",
-    engagement: "Leadership Training",
-    engagementId: "TR-2024-040",
-    amount: 15000,
-    status: "draft",
-    issueDate: "Nov 30, 2024",
-    dueDate: "Dec 30, 2024",
-  },
-  {
-    id: "INV-004",
-    invoiceNumber: "INV-2024-040",
-    client: "Finance Corp",
-    engagement: "Data Analytics Bootcamp",
-    engagementId: "TR-2024-038",
-    amount: 22000,
-    status: "paid",
-    issueDate: "Nov 1, 2024",
-    dueDate: "Dec 1, 2024",
-    sentToFinanceAt: "Nov 2, 2024",
-    financeActionTaken: true,
-    paidDate: "Nov 25, 2024",
-  },
-  {
-    id: "INV-005",
-    invoiceNumber: "INV-2024-039",
-    client: "StartupXYZ",
-    engagement: "Agile Training",
-    engagementId: "TR-2024-037",
-    amount: 6500,
-    status: "overdue",
-    issueDate: "Oct 15, 2024",
-    dueDate: "Nov 15, 2024",
-    sentToFinanceAt: "Oct 16, 2024",
-    financeActionTaken: true,
-    financeNotes: "Invoice sent to client, awaiting payment",
-  },
-];
-
-const statusConfig: Record<
-  InvoiceStatus,
-  { label: string; variant: "default" | "secondary" | "destructive" | "outline"; icon: typeof CheckCircle2 }
-> = {
-  draft: { label: "Draft", variant: "secondary", icon: Clock },
-  sent_to_finance: { label: "Sent to Finance", variant: "outline", icon: Send },
-  invoiced: { label: "Invoiced", variant: "default", icon: Send },
-  paid: { label: "Paid", variant: "default", icon: CheckCircle2 },
-  overdue: { label: "Overdue", variant: "destructive", icon: AlertCircle },
+type InvoiceWithRelations = Invoice & { 
+  engagement?: Engagement & { client?: Client } 
 };
+
+interface InvoiceSummary {
+  pendingRevenue: number;
+  totalRevenue: number;
+  activeCount: number;
+  archivedCount: number;
+}
 
 export default function Invoicing() {
   const { toast } = useToast();
-  const [location] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [activeTab, setActiveTab] = useState<"active" | "archived">("active");
+  const [periodType, setPeriodType] = useState<"year" | "quarter" | "month">("year");
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedQuarter, setSelectedQuarter] = useState(Math.floor(new Date().getMonth() / 3) + 1);
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [financeDialogOpen, setFinanceDialogOpen] = useState(false);
-  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [notesDialogOpen, setNotesDialogOpen] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState<InvoiceWithRelations | null>(null);
   const [financeNotes, setFinanceNotes] = useState("");
   const [newInvoice, setNewInvoice] = useState({
     engagementId: "",
     amount: "",
-    dueDate: "",
+    invoiceDate: new Date().toISOString().split("T")[0],
     notes: "",
   });
 
-  const urlParams = new URLSearchParams(location.split("?")[1] || "");
-  const filterFromUrl = urlParams.get("filter");
+  const buildQueryParams = () => {
+    const params = new URLSearchParams();
+    params.append("includeArchived", activeTab === "archived" ? "true" : "false");
+    params.append("year", selectedYear.toString());
+    if (periodType === "quarter") {
+      params.append("quarter", selectedQuarter.toString());
+    }
+    if (periodType === "month") {
+      params.append("month", selectedMonth.toString());
+    }
+    return params.toString();
+  };
 
-  const effectiveFilter = filterFromUrl === "pending" ? "sent_to_finance" : statusFilter;
+  const buildSummaryParams = () => {
+    const params = new URLSearchParams();
+    params.append("year", selectedYear.toString());
+    if (periodType === "quarter") {
+      params.append("quarter", selectedQuarter.toString());
+    }
+    if (periodType === "month") {
+      params.append("month", selectedMonth.toString());
+    }
+    return params.toString();
+  };
 
-  const formatCurrency = (amount: number) => {
+  const { data: invoices = [], isLoading } = useQuery<InvoiceWithRelations[]>({
+    queryKey: ["/api/invoices", activeTab, selectedYear, periodType, selectedQuarter, selectedMonth],
+    queryFn: () => fetch(`/api/invoices?${buildQueryParams()}`).then(res => res.json()),
+  });
+
+  const { data: summary } = useQuery<InvoiceSummary>({
+    queryKey: ["/api/invoices/summary", selectedYear, periodType, selectedQuarter, selectedMonth],
+    queryFn: () => fetch(`/api/invoices/summary?${buildSummaryParams()}`).then(res => res.json()),
+  });
+
+  const { data: engagements = [] } = useQuery<(Engagement & { client?: Client })[]>({
+    queryKey: ["/api/engagements"],
+  });
+
+  const createInvoiceMutation = useMutation({
+    mutationFn: (data: { engagementId: string; amount: string; invoiceDate: string; notes: string }) =>
+      apiRequest("POST", "/api/invoices", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/invoices/summary"] });
+      toast({ title: "Invoice Created", description: "Invoice has been created successfully." });
+      setCreateDialogOpen(false);
+      setNewInvoice({ engagementId: "", amount: "", invoiceDate: new Date().toISOString().split("T")[0], notes: "" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create invoice.", variant: "destructive" });
+    },
+  });
+
+  const setReadyForFinanceMutation = useMutation({
+    mutationFn: ({ id, ready }: { id: string; ready: boolean }) =>
+      apiRequest("POST", `/api/invoices/${id}/ready-for-finance`, { ready }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/invoices/summary"] });
+      toast({ title: "Invoice Updated", description: "Invoice status has been updated." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update invoice.", variant: "destructive" });
+    },
+  });
+
+  const setFinanceProcessedMutation = useMutation({
+    mutationFn: ({ id, processed }: { id: string; processed: boolean }) =>
+      apiRequest("POST", `/api/invoices/${id}/finance-processed`, { processed }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/invoices/summary"] });
+      toast({ title: "Invoice Updated", description: "Invoice has been processed by finance." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update invoice.", variant: "destructive" });
+    },
+  });
+
+  const updateInvoiceMutation = useMutation({
+    mutationFn: ({ id, notes }: { id: string; notes: string }) =>
+      apiRequest("PUT", `/api/invoices/${id}`, { financeNotes: notes }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/invoices"] });
+      toast({ title: "Notes Saved", description: "Finance notes have been updated." });
+      setNotesDialogOpen(false);
+      setSelectedInvoice(null);
+      setFinanceNotes("");
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to save notes.", variant: "destructive" });
+    },
+  });
+
+  const formatCurrency = (amount: number | string) => {
+    const num = typeof amount === "string" ? parseFloat(amount) : amount;
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: "USD",
-    }).format(amount);
+    }).format(num || 0);
   };
 
-  const filteredInvoices = mockInvoices.filter((invoice) => {
-    if (effectiveFilter !== "all" && invoice.status !== effectiveFilter) return false;
+  const formatDate = (dateStr: string | Date | null | undefined) => {
+    if (!dateStr) return "-";
+    const date = new Date(dateStr);
+    return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  };
+
+  const filteredInvoices = invoices.filter((invoice) => {
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       return (
         invoice.invoiceNumber.toLowerCase().includes(query) ||
-        invoice.client.toLowerCase().includes(query) ||
-        invoice.engagement.toLowerCase().includes(query)
+        invoice.engagement?.client?.name?.toLowerCase().includes(query) ||
+        invoice.engagement?.title?.toLowerCase().includes(query)
       );
     }
     return true;
   });
 
-  const totalRevenue = mockInvoices
-    .filter((inv) => inv.status === "paid")
-    .reduce((sum, inv) => sum + inv.amount, 0);
+  const displayedInvoices = filteredInvoices.filter((invoice) => {
+    if (activeTab === "archived") {
+      return invoice.financeProcessed === true;
+    }
+    return invoice.financeProcessed !== true;
+  });
 
-  const pendingRevenue = mockInvoices
-    .filter((inv) => inv.status === "sent_to_finance" || inv.status === "invoiced")
-    .reduce((sum, inv) => sum + inv.amount, 0);
-
-  const overdueRevenue = mockInvoices
-    .filter((inv) => inv.status === "overdue")
-    .reduce((sum, inv) => sum + inv.amount, 0);
+  const currentYear = new Date().getFullYear();
+  const years = Array.from({ length: 5 }, (_, i) => currentYear - i);
+  const quarters = [1, 2, 3, 4];
+  const months = [
+    { value: 1, label: "January" },
+    { value: 2, label: "February" },
+    { value: 3, label: "March" },
+    { value: 4, label: "April" },
+    { value: 5, label: "May" },
+    { value: 6, label: "June" },
+    { value: 7, label: "July" },
+    { value: 8, label: "August" },
+    { value: 9, label: "September" },
+    { value: 10, label: "October" },
+    { value: 11, label: "November" },
+    { value: 12, label: "December" },
+  ];
 
   const handleCreateInvoice = () => {
-    console.log("Create invoice:", newInvoice);
-    toast({
-      title: "Invoice Created",
-      description: "Invoice has been created as a draft.",
-    });
-    setCreateDialogOpen(false);
-    setNewInvoice({ engagementId: "", amount: "", dueDate: "", notes: "" });
-  };
-
-  const handleSendToFinance = (invoice: Invoice) => {
-    console.log("Send to finance:", invoice.id);
-    toast({
-      title: "Sent to Finance",
-      description: `Invoice ${invoice.invoiceNumber} has been sent to the finance team.`,
-    });
-  };
-
-  const handleFinanceAction = () => {
-    if (selectedInvoice) {
-      console.log("Finance action:", selectedInvoice.id, financeNotes);
-      toast({
-        title: "Action Recorded",
-        description: "Finance action has been recorded for this invoice.",
-      });
+    if (!newInvoice.engagementId || !newInvoice.amount) {
+      toast({ title: "Missing Information", description: "Please select an engagement and enter an amount.", variant: "destructive" });
+      return;
     }
-    setFinanceDialogOpen(false);
-    setSelectedInvoice(null);
-    setFinanceNotes("");
+    createInvoiceMutation.mutate(newInvoice);
   };
 
-  const handleMarkPaid = (invoice: Invoice) => {
-    console.log("Mark paid:", invoice.id);
-    toast({
-      title: "Payment Recorded",
-      description: `Invoice ${invoice.invoiceNumber} has been marked as paid.`,
-    });
+  const handleSaveNotes = () => {
+    if (selectedInvoice) {
+      updateInvoiceMutation.mutate({ id: selectedInvoice.id, notes: financeNotes });
+    }
+  };
+
+  const getPeriodLabel = () => {
+    if (periodType === "year") return selectedYear.toString();
+    if (periodType === "quarter") return `Q${selectedQuarter} ${selectedYear}`;
+    if (periodType === "month") {
+      const month = months.find(m => m.value === selectedMonth);
+      return `${month?.label} ${selectedYear}`;
+    }
+    return "";
   };
 
   return (
@@ -246,7 +251,7 @@ export default function Invoicing() {
         <div>
           <h1 className="text-2xl font-semibold">Invoicing</h1>
           <p className="text-sm text-muted-foreground">
-            Manage billing and track payments
+            Manage billing and track finance processing
           </p>
         </div>
         <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
@@ -265,23 +270,17 @@ export default function Invoicing() {
                 <Label htmlFor="invoice-engagement">Engagement</Label>
                 <Select
                   value={newInvoice.engagementId}
-                  onValueChange={(value) =>
-                    setNewInvoice({ ...newInvoice, engagementId: value })
-                  }
+                  onValueChange={(value) => setNewInvoice({ ...newInvoice, engagementId: value })}
                 >
                   <SelectTrigger data-testid="select-invoice-engagement">
                     <SelectValue placeholder="Select engagement" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="TR-2024-042">
-                      TR-2024-042 - AI Workshop (Acme Corp)
-                    </SelectItem>
-                    <SelectItem value="TR-2024-041">
-                      TR-2024-041 - Product Strategy (TechStart)
-                    </SelectItem>
-                    <SelectItem value="TR-2024-040">
-                      TR-2024-040 - Leadership Training (Global Solutions)
-                    </SelectItem>
+                    {engagements.map((eng) => (
+                      <SelectItem key={eng.id} value={eng.id}>
+                        {eng.requestNumber} - {eng.title} ({eng.client?.name || "Unknown Client"})
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -292,22 +291,18 @@ export default function Invoicing() {
                   type="number"
                   placeholder="0.00"
                   value={newInvoice.amount}
-                  onChange={(e) =>
-                    setNewInvoice({ ...newInvoice, amount: e.target.value })
-                  }
+                  onChange={(e) => setNewInvoice({ ...newInvoice, amount: e.target.value })}
                   data-testid="input-invoice-amount"
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="invoice-due">Due Date</Label>
+                <Label htmlFor="invoice-date">Invoice Date</Label>
                 <Input
-                  id="invoice-due"
+                  id="invoice-date"
                   type="date"
-                  value={newInvoice.dueDate}
-                  onChange={(e) =>
-                    setNewInvoice({ ...newInvoice, dueDate: e.target.value })
-                  }
-                  data-testid="input-invoice-due"
+                  value={newInvoice.invoiceDate}
+                  onChange={(e) => setNewInvoice({ ...newInvoice, invoiceDate: e.target.value })}
+                  data-testid="input-invoice-date"
                 />
               </div>
               <div className="space-y-2">
@@ -316,9 +311,7 @@ export default function Invoicing() {
                   id="invoice-notes"
                   placeholder="Additional notes..."
                   value={newInvoice.notes}
-                  onChange={(e) =>
-                    setNewInvoice({ ...newInvoice, notes: e.target.value })
-                  }
+                  onChange={(e) => setNewInvoice({ ...newInvoice, notes: e.target.value })}
                   data-testid="input-invoice-notes"
                 />
               </div>
@@ -327,7 +320,11 @@ export default function Invoicing() {
               <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleCreateInvoice} data-testid="button-save-invoice">
+              <Button 
+                onClick={handleCreateInvoice} 
+                disabled={createInvoiceMutation.isPending}
+                data-testid="button-save-invoice"
+              >
                 Create Invoice
               </Button>
             </DialogFooter>
@@ -335,14 +332,71 @@ export default function Invoicing() {
         </Dialog>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="flex items-center gap-4 flex-wrap">
+        <Select value={periodType} onValueChange={(v) => setPeriodType(v as "year" | "quarter" | "month")}>
+          <SelectTrigger className="w-[140px]" data-testid="select-period-type">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="year">Yearly</SelectItem>
+            <SelectItem value="quarter">Quarterly</SelectItem>
+            <SelectItem value="month">Monthly</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={selectedYear.toString()} onValueChange={(v) => setSelectedYear(parseInt(v))}>
+          <SelectTrigger className="w-[120px]" data-testid="select-year">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {years.map((year) => (
+              <SelectItem key={year} value={year.toString()}>{year}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {periodType === "quarter" && (
+          <Select value={selectedQuarter.toString()} onValueChange={(v) => setSelectedQuarter(parseInt(v))}>
+            <SelectTrigger className="w-[100px]" data-testid="select-quarter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {quarters.map((q) => (
+                <SelectItem key={q} value={q.toString()}>Q{q}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
+        {periodType === "month" && (
+          <Select value={selectedMonth.toString()} onValueChange={(v) => setSelectedMonth(parseInt(v))}>
+            <SelectTrigger className="w-[140px]" data-testid="select-month">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {months.map((m) => (
+                <SelectItem key={m.value} value={m.value.toString()}>{m.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
+        <span className="text-sm text-muted-foreground">
+          Showing data for: <span className="font-medium">{getPeriodLabel()}</span>
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-sm text-muted-foreground">Total Revenue</p>
-                <p className="text-2xl font-bold text-green-600 dark:text-green-400">
-                  {formatCurrency(totalRevenue)}
+                <p className="text-2xl font-bold text-green-600 dark:text-green-400" data-testid="text-total-revenue">
+                  {formatCurrency(summary?.totalRevenue || 0)}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Invoices marked ready for finance
                 </p>
               </div>
               <div className="p-3 rounded-full bg-green-100 dark:bg-green-900/30">
@@ -354,11 +408,14 @@ export default function Invoicing() {
 
         <Card>
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-sm text-muted-foreground">Pending Revenue</p>
-                <p className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">
-                  {formatCurrency(pendingRevenue)}
+                <p className="text-2xl font-bold text-yellow-600 dark:text-yellow-400" data-testid="text-pending-revenue">
+                  {formatCurrency(summary?.pendingRevenue || 0)}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Not yet ready for finance
                 </p>
               </div>
               <div className="p-3 rounded-full bg-yellow-100 dark:bg-yellow-900/30">
@@ -370,29 +427,27 @@ export default function Invoicing() {
 
         <Card>
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-sm text-muted-foreground">Overdue</p>
-                <p className="text-2xl font-bold text-red-600 dark:text-red-400">
-                  {formatCurrency(overdueRevenue)}
-                </p>
-              </div>
-              <div className="p-3 rounded-full bg-red-100 dark:bg-red-900/30">
-                <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Total Invoices</p>
-                <p className="text-2xl font-bold">{mockInvoices.length}</p>
+                <p className="text-sm text-muted-foreground">Invoice Count</p>
+                <div className="flex items-center gap-3">
+                  <div>
+                    <p className="text-2xl font-bold" data-testid="text-active-count">
+                      {summary?.activeCount || 0}
+                    </p>
+                    <p className="text-xs text-muted-foreground">Active</p>
+                  </div>
+                  <div className="text-muted-foreground">/</div>
+                  <div>
+                    <p className="text-2xl font-bold text-muted-foreground" data-testid="text-archived-count">
+                      {summary?.archivedCount || 0}
+                    </p>
+                    <p className="text-xs text-muted-foreground">Archived</p>
+                  </div>
+                </div>
               </div>
               <div className="p-3 rounded-full bg-muted">
-                <DollarSign className="h-5 w-5 text-muted-foreground" />
+                <FileText className="h-5 w-5 text-muted-foreground" />
               </div>
             </div>
           </CardContent>
@@ -402,39 +457,52 @@ export default function Invoicing() {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between gap-4 flex-wrap">
-            <CardTitle className="text-lg font-semibold">All Invoices</CardTitle>
-            <div className="flex items-center gap-3">
-              <div className="relative w-[250px]">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search invoices..."
-                  className="pl-9"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  data-testid="input-search-invoices"
-                />
-              </div>
-              <Select value={effectiveFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[180px]" data-testid="select-status-filter">
-                  <SelectValue placeholder="Filter by status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="sent_to_finance">Sent to Finance</SelectItem>
-                  <SelectItem value="invoiced">Invoiced</SelectItem>
-                  <SelectItem value="paid">Paid</SelectItem>
-                  <SelectItem value="overdue">Overdue</SelectItem>
-                </SelectContent>
-              </Select>
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "active" | "archived")}>
+              <TabsList>
+                <TabsTrigger value="active" className="gap-2" data-testid="tab-active">
+                  <Clock className="h-4 w-4" />
+                  Active ({summary?.activeCount || 0})
+                </TabsTrigger>
+                <TabsTrigger value="archived" className="gap-2" data-testid="tab-archived">
+                  <Archive className="h-4 w-4" />
+                  Archived ({summary?.archivedCount || 0})
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <div className="relative w-[250px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search invoices..."
+                className="pl-9"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                data-testid="input-search-invoices"
+              />
             </div>
           </div>
         </CardHeader>
         <CardContent>
-          {filteredInvoices.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              No invoices found
-            </p>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            </div>
+          ) : displayedInvoices.length === 0 ? (
+            <div className="text-center py-12">
+              <FileText className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
+              <p className="text-muted-foreground">
+                {activeTab === "archived" ? "No archived invoices" : "No active invoices"}
+              </p>
+              {activeTab === "active" && (
+                <Button
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => setCreateDialogOpen(true)}
+                >
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create First Invoice
+                </Button>
+              )}
+            </div>
           ) : (
             <Table>
               <TableHeader>
@@ -443,118 +511,108 @@ export default function Invoicing() {
                   <TableHead>Client</TableHead>
                   <TableHead>Engagement</TableHead>
                   <TableHead>Amount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Finance Action</TableHead>
-                  <TableHead>Due Date</TableHead>
-                  <TableHead className="w-[80px]">Actions</TableHead>
+                  <TableHead>Invoice Date</TableHead>
+                  <TableHead>Ready for Finance</TableHead>
+                  <TableHead>Finance Processed</TableHead>
+                  <TableHead className="w-[100px]">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredInvoices.map((invoice) => {
-                  const status = statusConfig[invoice.status];
-                  const StatusIcon = status.icon;
-                  return (
-                    <TableRow key={invoice.id} data-testid={`invoice-row-${invoice.id}`}>
-                      <TableCell className="font-mono font-medium">
-                        {invoice.invoiceNumber}
-                      </TableCell>
-                      <TableCell>{invoice.client}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {invoice.engagement}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {formatCurrency(invoice.amount)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={status.variant} className="gap-1">
-                          <StatusIcon className="h-3 w-3" />
-                          {status.label}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {invoice.status !== "draft" && (
-                          <div className="flex items-center gap-2">
-                            {invoice.financeActionTaken ? (
-                              <Badge variant="outline" className="text-green-600 border-green-500">
-                                <CheckCircle2 className="h-3 w-3 mr-1" />
-                                Taken
-                              </Badge>
-                            ) : (
-                              <Badge variant="secondary">
-                                <Clock className="h-3 w-3 mr-1" />
-                                Pending
-                              </Badge>
-                            )}
-                          </div>
+                {displayedInvoices.map((invoice) => (
+                  <TableRow key={invoice.id} data-testid={`invoice-row-${invoice.id}`}>
+                    <TableCell className="font-mono font-medium">
+                      {invoice.invoiceNumber}
+                    </TableCell>
+                    <TableCell>{invoice.engagement?.client?.name || "-"}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {invoice.engagement?.title || "-"}
+                    </TableCell>
+                    <TableCell className="font-medium">
+                      {formatCurrency(invoice.amount)}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {formatDate(invoice.invoiceDate)}
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant={invoice.readyForFinance ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setReadyForFinanceMutation.mutate({ 
+                          id: invoice.id, 
+                          ready: !invoice.readyForFinance 
+                        })}
+                        disabled={setReadyForFinanceMutation.isPending || invoice.financeProcessed}
+                        data-testid={`button-ready-finance-${invoice.id}`}
+                      >
+                        {invoice.readyForFinance ? (
+                          <>
+                            <CheckCircle2 className="h-3 w-3 mr-1" />
+                            Ready
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="h-3 w-3 mr-1" />
+                            Not Ready
+                          </>
                         )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {invoice.dueDate}
-                      </TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem>
-                              <Eye className="h-4 w-4 mr-2" />
-                              View Details
-                            </DropdownMenuItem>
-                            <DropdownMenuItem>
-                              <Download className="h-4 w-4 mr-2" />
-                              Download PDF
-                            </DropdownMenuItem>
-                            {invoice.status === "draft" && (
-                              <DropdownMenuItem
-                                onClick={() => handleSendToFinance(invoice)}
-                              >
-                                <Send className="h-4 w-4 mr-2" />
-                                Send to Finance
-                              </DropdownMenuItem>
-                            )}
-                            {invoice.status === "sent_to_finance" && (
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setSelectedInvoice(invoice);
-                                  setFinanceDialogOpen(true);
-                                }}
-                              >
-                                <CheckCircle2 className="h-4 w-4 mr-2" />
-                                Record Finance Action
-                              </DropdownMenuItem>
-                            )}
-                            {(invoice.status === "invoiced" ||
-                              invoice.status === "overdue") && (
-                              <DropdownMenuItem
-                                onClick={() => handleMarkPaid(invoice)}
-                              >
-                                <DollarSign className="h-4 w-4 mr-2" />
-                                Mark as Paid
-                              </DropdownMenuItem>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                      </Button>
+                    </TableCell>
+                    <TableCell>
+                      {invoice.readyForFinance && (
+                        <Button
+                          variant={invoice.financeProcessed ? "secondary" : "outline"}
+                          size="sm"
+                          onClick={() => setFinanceProcessedMutation.mutate({ 
+                            id: invoice.id, 
+                            processed: !invoice.financeProcessed 
+                          })}
+                          disabled={setFinanceProcessedMutation.isPending}
+                          data-testid={`button-finance-processed-${invoice.id}`}
+                        >
+                          {invoice.financeProcessed ? (
+                            <>
+                              <Archive className="h-3 w-3 mr-1" />
+                              Archived
+                            </>
+                          ) : (
+                            <>
+                              <ArrowRight className="h-3 w-3 mr-1" />
+                              Mark Processed
+                            </>
+                          )}
+                        </Button>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setSelectedInvoice(invoice);
+                          setFinanceNotes(invoice.financeNotes || "");
+                          setNotesDialogOpen(true);
+                        }}
+                        data-testid={`button-notes-${invoice.id}`}
+                      >
+                        <FileText className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           )}
         </CardContent>
       </Card>
 
-      <Dialog open={financeDialogOpen} onOpenChange={setFinanceDialogOpen}>
+      <Dialog open={notesDialogOpen} onOpenChange={setNotesDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Record Finance Action</DialogTitle>
+            <DialogTitle>Finance Notes</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Record that the finance team has taken action on invoice{" "}
+              Notes for invoice{" "}
               <span className="font-mono font-medium">
                 {selectedInvoice?.invoiceNumber}
               </span>
@@ -563,19 +621,33 @@ export default function Invoicing() {
               <Label htmlFor="finance-notes">Notes</Label>
               <Textarea
                 id="finance-notes"
-                placeholder="e.g., Invoice sent to client via email on..."
+                placeholder="e.g., PO number, payment terms, special instructions..."
                 value={financeNotes}
                 onChange={(e) => setFinanceNotes(e.target.value)}
                 data-testid="input-finance-notes"
               />
             </div>
+            {selectedInvoice?.readyForFinanceAt && (
+              <p className="text-xs text-muted-foreground">
+                Marked ready for finance: {formatDate(selectedInvoice.readyForFinanceAt)}
+              </p>
+            )}
+            {selectedInvoice?.financeProcessedAt && (
+              <p className="text-xs text-muted-foreground">
+                Finance processed: {formatDate(selectedInvoice.financeProcessedAt)}
+              </p>
+            )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setFinanceDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setNotesDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleFinanceAction} data-testid="button-record-finance-action">
-              Record Action
+            <Button 
+              onClick={handleSaveNotes}
+              disabled={updateInvoiceMutation.isPending}
+              data-testid="button-save-notes"
+            >
+              Save Notes
             </Button>
           </DialogFooter>
         </DialogContent>
