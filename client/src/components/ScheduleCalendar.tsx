@@ -64,10 +64,11 @@ export function ScheduleCalendar({
   const getEventsForDay = (day: number) => {
     return events.filter((event) => {
       const eventDate = new Date(event.date);
+      // Use UTC methods to match how dates are stored in the database
       return (
-        eventDate.getDate() === day &&
-        eventDate.getMonth() === month &&
-        eventDate.getFullYear() === year
+        eventDate.getUTCDate() === day &&
+        eventDate.getUTCMonth() === month &&
+        eventDate.getUTCFullYear() === year
       );
     });
   };
