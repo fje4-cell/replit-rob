@@ -168,6 +168,7 @@ export default function RequestDetail() {
     notes: "",
     isCustomized: false,
     customizationNotes: "",
+    preferredStartDate: "",
   });
   const [addAttendeeDialogOpen, setAddAttendeeDialogOpen] = useState(false);
   const [newAttendee, setNewAttendee] = useState({ name: "", email: "", position: "" });
@@ -435,6 +436,13 @@ export default function RequestDetail() {
       toast({ title: "Error", description: "Attendee name is required.", variant: "destructive" });
       return;
     }
+    if (newAttendee.email.trim()) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(newAttendee.email.trim())) {
+        toast({ title: "Error", description: "Please enter a valid email address.", variant: "destructive" });
+        return;
+      }
+    }
     createAttendeeMutation.mutate(newAttendee);
   };
 
@@ -445,11 +453,13 @@ export default function RequestDetail() {
       return;
     }
 
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const attendeeList = lines.map(line => {
       const parts = line.split(/[,\t]/).map(p => p.trim());
+      const email = parts[1] || "";
       return {
         name: parts[0] || "",
-        email: parts[1] || undefined,
+        email: email && emailRegex.test(email) ? email : undefined,
         position: parts[2] || undefined,
       };
     }).filter(a => a.name);
@@ -457,6 +467,19 @@ export default function RequestDetail() {
     if (attendeeList.length === 0) {
       toast({ title: "Error", description: "No valid attendees found in the data.", variant: "destructive" });
       return;
+    }
+
+    const invalidEmails = lines.filter(line => {
+      const parts = line.split(/[,\t]/).map(p => p.trim());
+      const email = parts[1] || "";
+      return email && !emailRegex.test(email);
+    });
+
+    if (invalidEmails.length > 0) {
+      toast({ 
+        title: "Warning", 
+        description: `${invalidEmails.length} attendee(s) had invalid emails that were skipped.`,
+      });
     }
 
     createAttendeesBulkMutation.mutate(attendeeList);
@@ -572,6 +595,7 @@ export default function RequestDetail() {
                 notes: engagement.notes || "",
                 isCustomized: engagement.isCustomized || false,
                 customizationNotes: engagement.customizationNotes || "",
+                preferredStartDate: engagement.preferredStartDate ? new Date(engagement.preferredStartDate).toISOString().split('T')[0] : "",
               });
               setEditEngagementDialogOpen(true);
             }}
@@ -657,7 +681,7 @@ export default function RequestDetail() {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-sm text-muted-foreground">Start Date</p>
+                <p className="text-sm text-muted-foreground">Initial Request Date</p>
                 <div className="flex items-center gap-1 mt-1">
                   <Calendar className="h-4 w-4 text-muted-foreground" />
                   <span>{formatDate(engagement.preferredStartDate)}</span>
@@ -669,6 +693,20 @@ export default function RequestDetail() {
                   <Clock className="h-4 w-4 text-muted-foreground" />
                   <span>{engagement.duration || 'TBD'}</span>
                 </div>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-sm text-muted-foreground">Scheduled Date</p>
+              <div className="flex items-center gap-1 mt-1">
+                <Calendar className="h-4 w-4 text-muted-foreground" />
+                <span>
+                  {scheduledEvents.length > 0 
+                    ? formatDate([...scheduledEvents].sort((a, b) => 
+                        new Date(a.date).getTime() - new Date(b.date).getTime()
+                      )[0].date)
+                    : 'No sessions scheduled'}
+                </span>
               </div>
             </div>
 
@@ -1639,6 +1677,16 @@ Jane Smith, jane@example.com, Developer"
                 onChange={(e) => setEditedEngagement({ ...editedEngagement, title: e.target.value })}
               />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="eng-request-date">Initial Request Date</Label>
+              <Input
+                id="eng-request-date"
+                data-testid="input-eng-request-date"
+                type="date"
+                value={editedEngagement.preferredStartDate}
+                onChange={(e) => setEditedEngagement({ ...editedEngagement, preferredStartDate: e.target.value })}
+              />
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="eng-mode">Delivery Mode</Label>
@@ -1730,6 +1778,7 @@ Jane Smith, jane@example.com, Developer"
                   notes: editedEngagement.notes,
                   isCustomized: editedEngagement.isCustomized,
                   customizationNotes: editedEngagement.customizationNotes,
+                  preferredStartDate: editedEngagement.preferredStartDate ? new Date(editedEngagement.preferredStartDate) : undefined,
                 };
                 updateEngagementMutation.mutate(updates, {
                   onSuccess: () => setEditEngagementDialogOpen(false),
