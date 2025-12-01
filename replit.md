@@ -80,6 +80,15 @@ Four roles with different permissions:
 ## Recent Changes
 
 ### December 1, 2024 (Latest)
+- **Email Filing Feature**:
+  - Added email alias generation for each engagement (format: `tr-<request-number>@<domain>`)
+  - Created `engagement_emails` table for storing filed emails with full metadata
+  - Created `unassigned_emails` table for emails that couldn't be matched to an engagement
+  - Added inbound webhook endpoint (`POST /api/emails/inbound`) for receiving forwarded emails
+  - Added Email Filing Address section in Quick Info card with copy-to-clipboard functionality
+  - Added Emails tab in RequestDetail page showing email history
+  - Storage layer includes duplicate detection via messageId and reassignment capability
+
 - **Configurable Timezone Feature**:
   - Added systemSettings table to store application-wide settings including timezone
   - Created TimezoneProvider context (`client/src/contexts/TimezoneContext.tsx`) for centralized timezone management
