@@ -14,6 +14,7 @@ interface CurrentUser {
 interface UserContextType {
   currentUser: CurrentUser | null;
   setCurrentUserId: (userId: string) => void;
+  logout: () => void;
   isLoading: boolean;
   canProcessFinance: boolean;
 }
@@ -36,23 +37,29 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
   const currentUser = currentUserId 
     ? users.find(u => u.id === currentUserId) 
-    : users[0];
+    : null;
 
   const setCurrentUserId = (userId: string) => {
     setCurrentUserIdState(userId);
     localStorage.setItem(DEFAULT_USER_KEY, userId);
   };
 
+  const logout = () => {
+    setCurrentUserIdState(null);
+    localStorage.removeItem(DEFAULT_USER_KEY);
+  };
+
+  const [hasInitialized, setHasInitialized] = useState(false);
+
   useEffect(() => {
-    if (!currentUserId && users.length > 0) {
-      const adminUser = users.find(u => u.role === "admin");
-      if (adminUser) {
-        setCurrentUserId(adminUser.id);
-      } else {
-        setCurrentUserId(users[0].id);
+    if (!hasInitialized && !currentUserId && users.length > 0) {
+      const storedUserId = localStorage.getItem(DEFAULT_USER_KEY);
+      if (storedUserId) {
+        setCurrentUserIdState(storedUserId);
       }
+      setHasInitialized(true);
     }
-  }, [users, currentUserId]);
+  }, [users, currentUserId, hasInitialized]);
 
   const userContext: CurrentUser | null = currentUser 
     ? {
@@ -70,6 +77,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       value={{ 
         currentUser: userContext, 
         setCurrentUserId, 
+        logout,
         isLoading: usersLoading,
         canProcessFinance,
       }}
