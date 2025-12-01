@@ -1,0 +1,82 @@
+We are at the final stage of this Replit-based application. The core functionality is built and I am generally happy with it. Now I want you to:
+
+1. Treat this as a **production hardening** and **documentation update** pass.
+2. Specifically **review and update the codebase AND documentation** to better align with the SOC 2–related checklist below.
+3. Give me:
+   - A short summary of what you changed.
+   - Updated or new code/doc snippets.
+   - A final SOC 2 checklist table showing ✅ (meets), ⚠️ (partially meets), or ❌ (does not meet) for each item, with file/section references.
+
+Do NOT skip or hand-wave any items. If something cannot reasonably be implemented in this codebase (e.g., depends on external infrastructure like MFA or WAF), clearly call it out and describe what would be needed in the deployment environment in the IT_Deployment_Guide already created in documentation.
+
+Here is the SOC 2–aligned checklist I want you to systematically work through:
+
+ACCESS & IDENTITY
+- Access is authenticated and authorized for every request.
+- Multi-factor authentication is required for privileged actions.
+- Access follows least privilege and is denied by default.
+- Tenant data is logically isolated and enforced on all operations.
+- Privilege elevation requires re-authentication and is time-boxed.
+
+DATA HANDLING
+- Collection and use of personal data are limited to stated purposes.
+- Sensitive data is masked or pseudonymized in user interfaces and exports.
+- Secrets and tokens are never stored or displayed by the application.
+- Data retention and deletion rules are enforced at the object level.
+
+INPUT, OUTPUT, AND STATE
+- All inputs are validated and all outputs are safely encoded.
+- State-changing requests include protections against cross-site request forgery (CSRF).
+- Create/update operations are idempotent and protected against replay where appropriate.
+- File uploads (if any) are restricted to approved types and sizes and processed safely.
+
+ABUSE CONTROLS
+- The application enforces per-subject usage limits or rate limits to deter abuse.
+- Repeated authentication or authorization failures trigger progressive restrictions (e.g., backoff, lockout, additional verification).
+- Responses avoid disclosing the existence or attributes of protected resources (no “user not found” leakage, etc.).
+
+AUDITABILITY
+- Security-relevant events are recorded in an append-only audit log.
+- Audit records include subject, action, object, timestamp, and outcome.
+- Audit records are protected against tampering and unauthorized access.
+
+CHANGE SAFETY
+- High-risk features are controlled by kill switches or feature flags.
+- Data model changes follow expand/contract patterns to maintain compatibility.
+- Application configuration is validated against an approved schema or clear configuration checks.
+
+PRIVACY
+- Users can access, export, and delete their personal data after appropriate verification.
+- Processing of personal data is traceable to documented lawful purposes (at least in documentation and data-flow descriptions).
+
+ADMIN SURFACES
+- Administrative functions are segregated from end-user functions (separate routes, views, and/or roles).
+- High-risk administrative actions require explicit confirmation and re-authentication or strong session checks.
+
+DEPENDENCIES & PARSING
+- Only approved libraries, plugins, and parsers are used at runtime; any risky ones are clearly justified.
+- Unsafe evaluation and dynamic code loading from untrusted input are prohibited.
+
+Your tasks:
+
+A. **Code & config pass**
+   - For each checklist group above, inspect the current code and config.
+   - Implement reasonable changes within this project to improve alignment (e.g., input validation, logging, role checks, config handling).
+   - When you can’t fully implement something (e.g., MFA provider integration), add TODO comments and briefly describe what must be handled in infrastructure or external services.
+
+B. **Documentation pass**
+   - Update or create documentation (README, ARCHITECTURE, SECURITY, or similar) that:
+     - Describes how auth, roles, and tenant data work.
+     - Documents how personal data is stored/used.
+     - Explains logging/audit behavior.
+     - Notes any external dependencies for full SOC 2 alignment.
+
+C. **Final SOC 2 checklist**
+   - At the end of your response, include a Markdown table with columns:
+     - Area
+     - Item
+     - Status (✅/⚠️/❌)
+     - Evidence (file/section reference or short explanation)
+   - Every bullet above must appear as a row in that table.
+
+Start by briefly stating what you will review first (e.g., auth, data model, or logging), then proceed through the checklist in a logical order. Do not skip items; call out partial implementations and remaining gaps explicitly.

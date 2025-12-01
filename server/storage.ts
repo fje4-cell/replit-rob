@@ -20,6 +20,7 @@ import {
   feedbackSurveys,
   surveyResponses,
   improvementItems,
+  auditLogs,
   type User,
   type InsertUser,
   type Client,
@@ -58,6 +59,8 @@ import {
   type InsertSurveyResponse,
   type ImprovementItem,
   type InsertImprovementItem,
+  type AuditLog,
+  type InsertAuditLog,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -193,6 +196,16 @@ export interface IStorage {
     responseRate: number;
     recommendationRate: number;
   }>;
+
+  // Audit Logs
+  getAuditLogs(filters?: { userId?: string; action?: string; objectType?: string; limit?: number }): Promise<AuditLog[]>;
+  createAuditLog(log: InsertAuditLog): Promise<AuditLog>;
+
+  // User Security
+  updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined>;
+  incrementFailedLoginAttempts(userId: string): Promise<void>;
+  resetFailedLoginAttempts(userId: string): Promise<void>;
+  lockUserAccount(userId: string, until: Date): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1137,6 +1150,54 @@ export class DatabaseStorage implements IStorage {
       responseRate,
       recommendationRate
     };
+  }
+
+  // Audit Logs
+  async getAuditLogs(filters?: { userId?: string; action?: string; objectType?: string; limit?: number }): Promise<AuditLog[]> {
+    const conditions = [];
+    if (filters?.userId) conditions.push(eq(auditLogs.userId, filters.userId));
+    if (filters?.action) conditions.push(eq(auditLogs.action, filters.action));
+    if (filters?.objectType) conditions.push(eq(auditLogs.objectType, filters.objectType));
+    
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const limit = filters?.limit || 100;
+    
+    return db.select()
+      .from(auditLogs)
+      .where(whereClause)
+      .orderBy(desc(auditLogs.timestamp))
+      .limit(limit);
+  }
+
+  async createAuditLog(log: InsertAuditLog): Promise<AuditLog> {
+    const [created] = await db.insert(auditLogs).values(log).returning();
+    return created;
+  }
+
+  // User Security
+  async updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined> {
+    const [user] = await db.update(users).set(data).where(eq(users.id, id)).returning();
+    return user;
+  }
+
+  async incrementFailedLoginAttempts(userId: string): Promise<void> {
+    await db.update(users)
+      .set({ 
+        failedLoginAttempts: sql`COALESCE(failed_login_attempts, 0) + 1` 
+      })
+      .where(eq(users.id, userId));
+  }
+
+  async resetFailedLoginAttempts(userId: string): Promise<void> {
+    await db.update(users)
+      .set({ failedLoginAttempts: 0 })
+      .where(eq(users.id, userId));
+  }
+
+  async lockUserAccount(userId: string, until: Date): Promise<void> {
+    await db.update(users)
+      .set({ lockedUntil: until })
+      .where(eq(users.id, userId));
   }
 }
 

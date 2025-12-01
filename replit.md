@@ -61,21 +61,64 @@ Four roles with different permissions:
 3. **Trainer** - View assigned events, materials (read-only)
 4. **Finance** - Invoice management, payment tracking (restricted dashboard/invoicing views)
 
-## SOC2 Compliance Requirements
+## SOC2 Compliance Status
 
-### Security Controls (To Be Implemented)
-- [ ] Multi-factor authentication (MFA)
-- [ ] Password hashing (bcrypt/argon2)
-- [ ] Session timeout enforcement
-- [ ] Role-based access control enforcement (server-side)
-- [ ] Input validation (Zod schemas)
-- [ ] CSRF protection
-- [ ] Audit logging for all operations
+### Security Middleware (Implemented)
+Located in `server/middleware/`:
+- `auth.ts` - Authentication, role-based access control, re-authentication
+- `rateLimit.ts` - Rate limiting, progressive backoff, account lockout
+- `audit.ts` - Audit logging middleware
+- `security.ts` - CSRF protection, security headers, idempotency
+- `validation.ts` - Input validation, file upload restrictions
 
-### Data Protection
-- Tenant data isolation via client_id scoping
-- Data retention policies (configurable)
-- Audit log retention (default 2 years)
+### Documentation
+- `documentation/SECURITY.md` - SOC2 compliance runbook
+- `documentation/IT_DEPLOYMENT_GUIDE.md` - Infrastructure requirements
+
+### SOC2 Compliance Checklist
+
+| Area | Item | Status | Evidence |
+|------|------|--------|----------|
+| **ACCESS & IDENTITY** | | | |
+| | Access authenticated/authorized for every request | ⚠️ | `server/middleware/auth.ts` - middleware exists, needs route integration |
+| | MFA required for privileged actions | ⚠️ | Schema fields exist, integration pending (see IT_DEPLOYMENT_GUIDE.md) |
+| | Least privilege / denied by default | ✅ | `requireRole()`, `requireMinRole()` in auth.ts |
+| | Tenant data logically isolated | ⚠️ | Schema scopes by clientId, middleware enforcement pending |
+| | Privilege elevation requires re-auth | ✅ | `requireReauth()` in auth.ts |
+| **DATA HANDLING** | | | |
+| | Personal data limited to stated purposes | ✅ | Schema defines minimal PII fields |
+| | Sensitive data masked in UI/exports | ⚠️ | Sanitization helpers exist, UI masking pending |
+| | Secrets never stored/displayed | ✅ | Environment variables, password hashing |
+| | Retention/deletion enforced | ⚠️ | Policy defined, automation pending |
+| **INPUT/OUTPUT/STATE** | | | |
+| | All inputs validated | ✅ | Zod schemas via `validateBody()` in validation.ts |
+| | Outputs safely encoded | ✅ | `sanitizeHtml()` in validation.ts |
+| | CSRF protection | ✅ | `csrfProtection()` in security.ts |
+| | Idempotent create/update operations | ✅ | `idempotencyCheck()` in security.ts |
+| | File uploads restricted | ✅ | `FILE_UPLOAD_LIMITS` in validation.ts |
+| **ABUSE CONTROLS** | | | |
+| | Rate limits enforced | ✅ | `rateLimit()` in rateLimit.ts |
+| | Progressive restrictions on auth failures | ✅ | `progressiveBackoff()`, account lockout |
+| | No resource existence leakage | ✅ | `preventEnumeration()` in security.ts |
+| **AUDITABILITY** | | | |
+| | Security events in audit log | ✅ | `auditLogs` schema, `createAuditLog()` |
+| | Audit records include subject/action/object/timestamp | ✅ | Schema in shared/schema.ts |
+| | Audit records tamper-protected | ⚠️ | Append-only config required (see IT_DEPLOYMENT_GUIDE.md) |
+| **CHANGE SAFETY** | | | |
+| | Kill switches / feature flags | ❌ | Not implemented |
+| | Expand/contract migrations | ✅ | Drizzle ORM migrations |
+| | Config validated against schema | ⚠️ | Basic env var checks only |
+| **PRIVACY** | | | |
+| | Data access/export/delete | ⚠️ | Access exists, export/delete endpoints pending |
+| | Processing traceable to lawful purposes | ✅ | Documented in SECURITY.md |
+| **ADMIN SURFACES** | | | |
+| | Admin segregated from end-user | ✅ | Role-based route protection |
+| | High-risk actions require confirmation | ⚠️ | Frontend confirmation, backend re-auth pending |
+| **DEPENDENCIES** | | | |
+| | Approved libraries only | ✅ | package.json, no eval/dynamic code |
+| | No unsafe evaluation | ✅ | No eval(), Function(), or dynamic imports |
+
+**Legend**: ✅ Meets | ⚠️ Partially meets | ❌ Does not meet
 
 ## Recent Changes
 
