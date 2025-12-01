@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { ScheduleCalendar } from "@/components/ScheduleCalendar";
 import { SlotFinder } from "@/components/SlotFinder";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -141,6 +142,7 @@ type EngagementWithClient = Engagement & {
 export default function Schedule() {
   const { toast } = useToast();
   const { formatDate, formatFullDate } = useTimezone();
+  const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState("calendar");
   const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -551,11 +553,34 @@ export default function Schedule() {
                 <Separator />
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Button variant="outline" size="sm" data-testid="button-view-request">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    data-testid="button-view-request"
+                    onClick={() => {
+                      if (selectedEvent?.engagementId) {
+                        setDialogOpen(false);
+                        setLocation(`/requests/${selectedEvent.engagementId}`);
+                      }
+                    }}
+                    disabled={!selectedEvent?.engagementId}
+                  >
                     <FileText className="h-4 w-4 mr-2" />
                     View Training Request
                   </Button>
-                  <Button variant="outline" size="sm" data-testid="button-view-client">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    data-testid="button-view-client"
+                    onClick={() => {
+                      const engagement = engagements.find(e => e.id === selectedEvent?.engagementId);
+                      if (engagement?.client?.id) {
+                        setDialogOpen(false);
+                        setLocation(`/clients/${engagement.client.id}`);
+                      }
+                    }}
+                    disabled={!engagements.find(e => e.id === selectedEvent?.engagementId)?.client?.id}
+                  >
                     <ExternalLink className="h-4 w-4 mr-2" />
                     View Client
                   </Button>
