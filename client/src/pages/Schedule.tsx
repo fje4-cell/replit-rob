@@ -64,6 +64,7 @@ type ScheduleEvent = {
   mode: "Virtual" | "On-site" | "Hybrid";
   instructor: string;
   status: "confirmed" | "tentative" | "completed" | "processing" | "inquiry";
+  engagementId?: string;
 };
 
 function getTimeFromDuration(duration: string | null): { startTime: string; endTime: string } {
@@ -108,6 +109,21 @@ function mapEngagementStatus(status: string): "confirmed" | "tentative" | "compl
   }
 }
 
+function mapEventStatus(status: string): "confirmed" | "tentative" | "completed" | "processing" | "inquiry" {
+  switch (status) {
+    case "confirmed":
+      return "confirmed";
+    case "tentative":
+      return "tentative";
+    case "completed":
+      return "completed";
+    case "cancelled":
+      return "processing";
+    default:
+      return "tentative";
+  }
+}
+
 const blockReasons = [
   { value: "vacation", label: "Vacation" },
   { value: "holiday", label: "Holiday" },
@@ -145,27 +161,30 @@ export default function Schedule() {
     queryKey: ['/api/engagements'],
   });
 
+  const { data: scheduledEvents = [], isLoading: eventsLoading } = useQuery<ScheduledEvent[]>({
+    queryKey: ['/api/scheduled-events'],
+  });
+
   const { data: trainers = [], isLoading: trainersLoading } = useQuery<UserType[]>({
     queryKey: ['/api/trainers'],
   });
 
-  const calendarEvents: ScheduleEvent[] = engagements
-    .filter((eng) => eng.preferredStartDate || eng.confirmedDate)
-    .map((eng) => {
-      const times = getTimeFromDuration(eng.duration);
-      const eventDate = eng.confirmedDate || eng.preferredStartDate;
-      return {
-        id: eng.id,
-        title: eng.title,
-        client: eng.client?.name || "Unknown Client",
-        date: new Date(eventDate!),
-        startTime: times.startTime,
-        endTime: times.endTime,
-        mode: getDeliveryMode(eng.deliveryMode),
-        instructor: "Unassigned",
-        status: mapEngagementStatus(eng.status),
-      };
-    });
+  // Build calendar events from actual scheduled events, joining with engagement/client data
+  const calendarEvents: ScheduleEvent[] = scheduledEvents.map((event) => {
+    const engagement = engagements.find((eng) => eng.id === event.engagementId);
+    return {
+      id: event.id,
+      title: event.title,
+      client: engagement?.client?.name || "Unknown Client",
+      date: new Date(event.date),
+      startTime: event.startTime,
+      endTime: event.endTime,
+      mode: getDeliveryMode(event.mode),
+      instructor: "Unassigned",
+      status: mapEventStatus(event.status),
+      engagementId: event.engagementId,
+    };
+  });
 
   const { data: trainerAvailability = [], isLoading: availabilityLoading } = useQuery<TrainerAvailability[]>({
     queryKey: ['/api/trainers', selectedTrainerId, 'availability'],
