@@ -79,6 +79,15 @@ Four roles with different permissions:
 
 ## Recent Changes
 
+### December 1, 2024 (Latest)
+- Added Attendees tab to Training Requests with full CRUD operations and Excel import capability
+- Created Cost Categories management in Settings (Finance/Training Manager roles)
+- Added Cancel and Archive actions for engagements via dropdown menu
+- Added "archived" status to engagement status workflow
+- Implemented client active/inactive status based on active engagements
+- Added duplicate client detection with warning on new client creation
+- Updated StatusBadge component to support archived status
+
 ### December 1, 2024
 - Added interactive dialogs for RequestDetail page:
   - Edit Dates dialog with 6 date fields (Scoping, Proposal, SOW, Run of Show, Curriculum, Materials)
