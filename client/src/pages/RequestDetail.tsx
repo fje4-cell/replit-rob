@@ -321,6 +321,19 @@ export default function RequestDetail() {
     },
   });
 
+  const deleteSessionMutation = useMutation({
+    mutationFn: async (eventId: string) => {
+      return apiRequest('DELETE', `/api/events/${eventId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId, 'events'] });
+      toast({ title: "Session Deleted", description: "Training session has been removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete session.", variant: "destructive" });
+    },
+  });
+
   const createChecklistItemMutation = useMutation({
     mutationFn: async (data: { name: string; category: string; status: string; comments?: string }) => {
       return apiRequest('POST', `/api/engagements/${requestId}/checklist`, data);
@@ -1023,6 +1036,7 @@ export default function RequestDetail() {
                           <TableHead>Title</TableHead>
                           <TableHead>Mode</TableHead>
                           <TableHead>Location</TableHead>
+                          <TableHead className="w-[80px]">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1035,6 +1049,21 @@ export default function RequestDetail() {
                               <Badge variant="outline">{event.mode}</Badge>
                             </TableCell>
                             <TableCell>{event.location || "-"}</TableCell>
+                            <TableCell>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                data-testid={`button-delete-session-${event.id}`}
+                                onClick={() => {
+                                  if (confirm("Are you sure you want to delete this session?")) {
+                                    deleteSessionMutation.mutate(event.id);
+                                  }
+                                }}
+                                disabled={deleteSessionMutation.isPending}
+                              >
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              </Button>
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -1147,15 +1176,40 @@ export default function RequestDetail() {
             </TabsContent>
 
             <TabsContent value="invoicing" className="mt-4">
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-                  <div>
-                    <CardTitle className="text-base">Engagement Costs</CardTitle>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      Total: ${totalCosts.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                    </p>
-                  </div>
-                  <Dialog open={addCostDialogOpen} onOpenChange={setAddCostDialogOpen}>
+              <div className="space-y-4">
+                <Card className={engagement.invoiceReady ? "border-green-500 dark:border-green-600" : ""}>
+                  <CardContent className="pt-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <DollarSign className={`h-5 w-5 ${engagement.invoiceReady ? "text-green-500" : "text-muted-foreground"}`} />
+                        <div>
+                          <p className="font-medium">Ready for Finance</p>
+                          <p className="text-sm text-muted-foreground">
+                            {engagement.invoiceReady 
+                              ? "This engagement is ready for invoicing" 
+                              : "Toggle when ready for Finance to process invoice"}
+                          </p>
+                        </div>
+                      </div>
+                      <Switch
+                        data-testid="switch-invoice-ready"
+                        checked={engagement.invoiceReady || false}
+                        onCheckedChange={(checked) => updateEngagementMutation.mutate({ invoiceReady: checked })}
+                        disabled={updateEngagementMutation.isPending}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                    <div>
+                      <CardTitle className="text-base">Engagement Costs</CardTitle>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        Total: ${totalCosts.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      </p>
+                    </div>
+                    <Dialog open={addCostDialogOpen} onOpenChange={setAddCostDialogOpen}>
                     <DialogTrigger asChild>
                       <Button size="sm" data-testid="button-add-cost">
                         <Plus className="h-4 w-4 mr-1" />
@@ -1290,7 +1344,8 @@ export default function RequestDetail() {
                     </Table>
                   )}
                 </CardContent>
-              </Card>
+                </Card>
+              </div>
             </TabsContent>
 
             <TabsContent value="materials" className="mt-4">

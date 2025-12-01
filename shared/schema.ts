@@ -95,6 +95,7 @@ export const engagements = pgTable("engagements", {
   materialsDueDate: timestamp("materials_due_date"),
   runOfShowDueDate: timestamp("run_of_show_due_date"),
   scopingCallDate: timestamp("scoping_call_date"),
+  invoiceReady: boolean("invoice_ready").default(false),
   lastActivityAt: timestamp("last_activity_at").defaultNow(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

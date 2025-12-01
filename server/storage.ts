@@ -82,6 +82,7 @@ export interface IStorage {
   getScheduledEventsByEngagement(engagementId: string): Promise<ScheduledEvent[]>;
   getScheduledEventsByTrainer(trainerId: string): Promise<ScheduledEvent[]>;
   createScheduledEvent(event: InsertScheduledEvent): Promise<ScheduledEvent>;
+  deleteScheduledEvent(id: string): Promise<boolean>;
 
   getTrainerAvailability(trainerId: string): Promise<TrainerAvailability[]>;
   getTrainerAvailabilityInRange(trainerId: string, startDate: Date, endDate: Date): Promise<TrainerAvailability[]>;
@@ -273,6 +274,11 @@ export class DatabaseStorage implements IStorage {
   async createScheduledEvent(insertEvent: InsertScheduledEvent): Promise<ScheduledEvent> {
     const [event] = await db.insert(scheduledEvents).values(insertEvent).returning();
     return event;
+  }
+
+  async deleteScheduledEvent(id: string): Promise<boolean> {
+    const result = await db.delete(scheduledEvents).where(eq(scheduledEvents.id, id)).returning();
+    return result.length > 0;
   }
 
   async getUsers(): Promise<User[]> {

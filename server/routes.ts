@@ -227,6 +227,19 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/events/:eventId", async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteScheduledEvent(req.params.eventId);
+      if (!deleted) {
+        return res.status(404).json({ error: "Scheduled event not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting scheduled event:", error);
+      res.status(500).json({ error: "Failed to delete scheduled event" });
+    }
+  });
+
   // Checklist Items API
   app.get("/api/engagements/:engagementId/checklist", async (req: Request, res: Response) => {
     try {
