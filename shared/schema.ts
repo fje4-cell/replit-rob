@@ -73,6 +73,7 @@ export type DeliveryMode = z.infer<typeof deliveryModeEnum>;
 export const engagements = pgTable("engagements", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   requestNumber: text("request_number").notNull().unique(),
+  emailAlias: text("email_alias").unique(),
   clientId: varchar("client_id").notNull().references(() => clients.id),
   title: text("title").notNull(),
   description: text("description"),
@@ -104,6 +105,7 @@ export const engagements = pgTable("engagements", {
 export const insertEngagementSchema = createInsertSchema(engagements).omit({
   id: true,
   requestNumber: true,
+  emailAlias: true,
   createdAt: true,
   updatedAt: true,
   lastActivityAt: true,
@@ -528,3 +530,59 @@ export const insertSystemSettingsSchema = createInsertSchema(systemSettings).omi
 
 export type InsertSystemSettings = z.infer<typeof insertSystemSettingsSchema>;
 export type SystemSettings = typeof systemSettings.$inferSelect;
+
+// Engagement emails for inbound email filing
+export const emailDirectionEnum = z.enum(["inbound", "outbound"]);
+export type EmailDirection = z.infer<typeof emailDirectionEnum>;
+
+export const engagementEmails = pgTable("engagement_emails", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  engagementId: varchar("engagement_id").notNull().references(() => engagements.id),
+  messageId: text("message_id").unique(),
+  direction: text("direction").notNull().default("inbound"),
+  fromEmail: text("from_email").notNull(),
+  fromName: text("from_name"),
+  toEmails: text("to_emails"),
+  ccEmails: text("cc_emails"),
+  bccEmails: text("bcc_emails"),
+  subject: text("subject"),
+  bodyText: text("body_text"),
+  bodyHtml: text("body_html"),
+  attachments: jsonb("attachments"),
+  receivedAt: timestamp("received_at").defaultNow(),
+  processedAt: timestamp("processed_at").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertEngagementEmailSchema = createInsertSchema(engagementEmails).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertEngagementEmail = z.infer<typeof insertEngagementEmailSchema>;
+export type EngagementEmail = typeof engagementEmails.$inferSelect;
+
+// Unassigned emails bucket for emails that couldn't be matched
+export const unassignedEmails = pgTable("unassigned_emails", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  messageId: text("message_id").unique(),
+  toEmail: text("to_email"),
+  fromEmail: text("from_email").notNull(),
+  fromName: text("from_name"),
+  subject: text("subject"),
+  bodyText: text("body_text"),
+  bodyHtml: text("body_html"),
+  attachments: jsonb("attachments"),
+  receivedAt: timestamp("received_at").defaultNow(),
+  processedAt: timestamp("processed_at").defaultNow(),
+  reason: text("reason"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertUnassignedEmailSchema = createInsertSchema(unassignedEmails).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertUnassignedEmail = z.infer<typeof insertUnassignedEmailSchema>;
+export type UnassignedEmail = typeof unassignedEmails.$inferSelect;

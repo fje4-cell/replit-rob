@@ -1,0 +1,77 @@
+Prompt Number 4
+As a:
+Training Program Manager
+I want to:
+Automatically capture client email communications by forwarding them to a unique email address assigned to each engagement and be able to easily locate and copy this email address within the app.
+So that:
+I can maintain a complete, centralized communication history for each client engagement without manual entry and ensure the correct address is always used.
+________________________________________
+📘 User Story Description
+Each engagement in the Training Management Application must have a unique email alias (e.g., eng_<uuid>@ourapp.com).
+This address is used to auto-file emails when team members forward or BCC them into the system.
+In addition to creating and processing these email aliases, the system must provide:
+•	A clear place within the Engagement Details page where the alias is displayed.
+•	A “Copy to Clipboard” button for ease of use.
+•	A help tooltip explaining when to BCC/forward emails.
+•	Searchability: users must be able to quickly locate the alias for any engagement.
+________________________________________
+📌 Acceptance Criteria
+1. Engagement Email Alias Generation
+•	When an engagement is created, the system must generate a unique email alias:
+o	Format: eng_<uuid>@yourapp.com (or similar internal pattern)
+•	The alias is stored in the engagement record.
+•	The alias must be persistent and not change over time.
+________________________________________
+2. Alias Visibility on Engagement Detail Page
+•	The Engagement Detail page must contain a dedicated section labeled:
+“Email Filing Address for This Engagement”
+•	It must display:
+o	The alias email address clearly (large font or distinct UI component)
+o	A Copy button that copies the email to the clipboard
+o	A tooltip or info icon explaining usage:
+“BCC or forward client communications to this address to store them in this engagement’s email history.”
+________________________________________
+3. Global Search & Retrieval
+The system must allow users to find the alias if they are not already on the engagement page.
+Minimum requirement:
+•	Engagement Search screen or List View must show:
+o	Engagement Name
+o	Client Name
+o	Engagement Alias Email Address
+(either visible inline or available via a detail dropdown/tooltip)
+Optional (nice-to-have):
+•	Search box that allows entering part of a client name, engagement name, or alias to locate the correct record.
+________________________________________
+4. Inbound Email Endpoint
+•	/api/inbound-email receives email POSTs from Mailgun/SendGrid/SES/etc.
+•	Endpoint must:
+o	Authenticate the webhook request
+o	Parse:
+	To, From, CC, BCC
+	Subject
+	Text body / HTML body
+	Timestamp
+o	Identify the correct engagement by matching the destination alias.
+o	Store the email with the engagement + client association.
+________________________________________
+5. Email Filing Logic
+•	If the “To” field contains the alias, the email is stored under the correct engagement.
+•	If no matching alias exists, system logs the event and returns a 400 or stores in an “Unassigned Emails” bucket.
+•	Duplicate emails (same message ID) should not be stored twice.
+________________________________________
+6. Email History UI
+Create an “Email History” tab for each engagement that displays:
+•	Date/time
+•	From / To
+•	Subject
+•	Snippet of body text
+•	Clicking opens the full email body
+•	Optional filters:
+o	inbound/outbound
+o	by sender
+o	date range
+________________________________________
+7. Permissions
+•	Only users assigned to that engagement or with appropriate role permissions may view its email alias and email history.
+•	Viewing email history must be logged (basic audit log).
+
