@@ -513,3 +513,18 @@ export const insertCostCategorySchema = createInsertSchema(costCategories).omit(
 
 export type InsertCostCategory = z.infer<typeof insertCostCategorySchema>;
 export type CostCategory = typeof costCategories.$inferSelect;
+
+// System settings for application-wide configuration
+export const systemSettings = pgTable("system_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  timezone: text("timezone").notNull().default("UTC"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertSystemSettingsSchema = createInsertSchema(systemSettings).omit({
+  id: true,
+  updatedAt: true,
+});
+
+export type InsertSystemSettings = z.infer<typeof insertSystemSettingsSchema>;
+export type SystemSettings = typeof systemSettings.$inferSelect;

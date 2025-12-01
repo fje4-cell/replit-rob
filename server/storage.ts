@@ -13,6 +13,7 @@ import {
   checklistItems,
   attendees,
   costCategories,
+  systemSettings,
   type User,
   type InsertUser,
   type Client,
@@ -37,6 +38,8 @@ import {
   type InsertAttendee,
   type CostCategory,
   type InsertCostCategory,
+  type SystemSettings,
+  type InsertSystemSettings,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -108,6 +111,9 @@ export interface IStorage {
 
   searchClients(query: string): Promise<Client[]>;
   updateClientStatus(clientId: string): Promise<Client | undefined>;
+
+  getSystemSettings(): Promise<SystemSettings>;
+  updateSystemSettings(settings: Partial<InsertSystemSettings>): Promise<SystemSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -556,6 +562,26 @@ export class DatabaseStorage implements IStorage {
       .update(clients)
       .set({ isActive, updatedAt: new Date() })
       .where(eq(clients.id, clientId))
+      .returning();
+    return updated;
+  }
+
+  async getSystemSettings(): Promise<SystemSettings> {
+    const [settings] = await db.select().from(systemSettings).limit(1);
+    if (settings) {
+      return settings;
+    }
+    // Create default settings if none exist
+    const [created] = await db.insert(systemSettings).values({ timezone: "UTC" }).returning();
+    return created;
+  }
+
+  async updateSystemSettings(updateData: Partial<InsertSystemSettings>): Promise<SystemSettings> {
+    const existing = await this.getSystemSettings();
+    const [updated] = await db
+      .update(systemSettings)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(systemSettings.id, existing.id))
       .returning();
     return updated;
   }
