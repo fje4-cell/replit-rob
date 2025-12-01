@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -31,8 +30,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   Plus,
-  Send,
   DollarSign,
   Search,
   CheckCircle2,
@@ -40,8 +43,10 @@ import {
   Archive,
   FileText,
   ArrowRight,
+  Lock,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useUser } from "@/contexts/UserContext";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { Invoice, Engagement, Client } from "@shared/schema";
 
@@ -58,6 +63,7 @@ interface InvoiceSummary {
 
 export default function Invoicing() {
   const { toast } = useToast();
+  const { currentUser, canProcessFinance } = useUser();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"active" | "archived">("active");
   const [periodType, setPeriodType] = useState<"year" | "quarter" | "month">("year");
@@ -144,7 +150,7 @@ export default function Invoicing() {
 
   const setFinanceProcessedMutation = useMutation({
     mutationFn: ({ id, processed }: { id: string; processed: boolean }) =>
-      apiRequest("POST", `/api/invoices/${id}/finance-processed`, { processed }),
+      apiRequest("POST", `/api/invoices/${id}/finance-processed`, { processed, userId: currentUser?.id }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/invoices"] });
       queryClient.invalidateQueries({ queryKey: ["/api/invoices/summary"] });
@@ -559,28 +565,47 @@ export default function Invoicing() {
                     </TableCell>
                     <TableCell>
                       {invoice.readyForFinance && (
-                        <Button
-                          variant={invoice.financeProcessed ? "secondary" : "outline"}
-                          size="sm"
-                          onClick={() => setFinanceProcessedMutation.mutate({ 
-                            id: invoice.id, 
-                            processed: !invoice.financeProcessed 
-                          })}
-                          disabled={setFinanceProcessedMutation.isPending}
-                          data-testid={`button-finance-processed-${invoice.id}`}
-                        >
-                          {invoice.financeProcessed ? (
-                            <>
-                              <Archive className="h-3 w-3 mr-1" />
-                              Archived
-                            </>
-                          ) : (
-                            <>
-                              <ArrowRight className="h-3 w-3 mr-1" />
-                              Mark Processed
-                            </>
-                          )}
-                        </Button>
+                        canProcessFinance ? (
+                          <Button
+                            variant={invoice.financeProcessed ? "secondary" : "outline"}
+                            size="sm"
+                            onClick={() => setFinanceProcessedMutation.mutate({ 
+                              id: invoice.id, 
+                              processed: !invoice.financeProcessed 
+                            })}
+                            disabled={setFinanceProcessedMutation.isPending}
+                            data-testid={`button-finance-processed-${invoice.id}`}
+                          >
+                            {invoice.financeProcessed ? (
+                              <>
+                                <Archive className="h-3 w-3 mr-1" />
+                                Archived
+                              </>
+                            ) : (
+                              <>
+                                <ArrowRight className="h-3 w-3 mr-1" />
+                                Mark Processed
+                              </>
+                            )}
+                          </Button>
+                        ) : (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled
+                                data-testid={`button-finance-processed-${invoice.id}`}
+                              >
+                                <Lock className="h-3 w-3 mr-1" />
+                                {invoice.financeProcessed ? "Archived" : "Finance Only"}
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p>Only Finance or Admin roles can process invoices</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        )
                       )}
                     </TableCell>
                     <TableCell>

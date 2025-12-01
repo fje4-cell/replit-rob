@@ -931,9 +931,23 @@ export async function registerRoutes(
     }
   });
 
+  // TODO: SOC2 COMPLIANCE - Replace client-supplied userId with authenticated session
+  // This is a development placeholder. Production should use:
+  // 1. Session-based authentication (e.g., from req.user via passport/session)
+  // 2. CSRF protection middleware
+  // 3. Audit logging for finance actions
   app.post("/api/invoices/:id/finance-processed", async (req: Request, res: Response) => {
     try {
       const { processed, userId } = req.body;
+      
+      // SECURITY NOTE: userId from client is insecure - replace with session-derived identity
+      if (userId) {
+        const user = await storage.getUser(userId);
+        if (!user || (user.role !== 'admin' && user.role !== 'finance')) {
+          return res.status(403).json({ error: "Only Finance or Admin users can process invoices" });
+        }
+      }
+      
       const invoice = await storage.setInvoiceFinanceProcessed(req.params.id, processed !== false, userId);
       if (!invoice) {
         return res.status(404).json({ error: "Invoice not found" });
