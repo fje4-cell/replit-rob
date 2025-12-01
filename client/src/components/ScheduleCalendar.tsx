@@ -22,7 +22,7 @@ interface ScheduleEvent {
   endTime: string;
   mode: "Virtual" | "On-site" | "Hybrid";
   instructor: string;
-  status: "tentative" | "confirmed" | "completed";
+  status: "tentative" | "confirmed" | "completed" | "processing" | "inquiry";
 }
 
 interface ScheduleCalendarProps {
@@ -86,9 +86,12 @@ export function ScheduleCalendar({
       case "confirmed":
         return "bg-primary";
       case "tentative":
+      case "processing":
         return "bg-muted-foreground/50";
       case "completed":
         return "bg-muted-foreground/30";
+      case "inquiry":
+        return "bg-amber-500/70";
       default:
         return "bg-muted";
     }

@@ -52,84 +52,61 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { User as UserType, TrainerAvailability, ScheduledEvent } from "@shared/schema";
+import type { User as UserType, TrainerAvailability, ScheduledEvent, Engagement } from "@shared/schema";
 
-const getRelativeDate = (daysFromNow: number) => {
-  const date = new Date();
-  date.setDate(date.getDate() + daysFromNow);
-  return date;
+type ScheduleEvent = {
+  id: string;
+  title: string;
+  client: string;
+  date: Date;
+  startTime: string;
+  endTime: string;
+  mode: "Virtual" | "On-site" | "Hybrid";
+  instructor: string;
+  status: "confirmed" | "tentative" | "completed" | "processing" | "inquiry";
 };
 
-const mockEvents = [
-  {
-    id: "EVT-001",
-    title: "AI Workshop",
-    client: "Acme Corp",
-    date: getRelativeDate(2),
-    startTime: "9:00 AM",
-    endTime: "12:00 PM",
-    mode: "Virtual" as const,
-    instructor: "John Smith",
-    status: "confirmed" as const,
-  },
-  {
-    id: "EVT-002",
-    title: "Product Strategy",
-    client: "TechStart",
-    date: getRelativeDate(5),
-    startTime: "1:00 PM",
-    endTime: "5:00 PM",
-    mode: "On-site" as const,
-    instructor: "Maria Garcia",
-    status: "tentative" as const,
-  },
-  {
-    id: "EVT-003",
-    title: "Leadership Skills",
-    client: "Global Inc",
-    date: getRelativeDate(8),
-    startTime: "10:00 AM",
-    endTime: "4:00 PM",
-    mode: "Hybrid" as const,
-    instructor: "Sarah Chen",
-    status: "confirmed" as const,
-  },
-  {
-    id: "EVT-004",
-    title: "Data Analytics",
-    client: "Finance Corp",
-    date: getRelativeDate(12),
-    startTime: "9:00 AM",
-    endTime: "5:00 PM",
-    mode: "Virtual" as const,
-    instructor: "John Smith",
-    status: "confirmed" as const,
-  },
-  {
-    id: "EVT-005",
-    title: "Agile Fundamentals",
-    client: "StartupXYZ",
-    date: getRelativeDate(15),
-    startTime: "10:00 AM",
-    endTime: "3:00 PM",
-    mode: "Virtual" as const,
-    instructor: "Maria Garcia",
-    status: "confirmed" as const,
-  },
-  {
-    id: "EVT-006",
-    title: "Machine Learning Basics",
-    client: "DataTech",
-    date: getRelativeDate(-3),
-    startTime: "9:00 AM",
-    endTime: "4:00 PM",
-    mode: "On-site" as const,
-    instructor: "Sarah Chen",
-    status: "completed" as const,
-  },
-];
+function getTimeFromDuration(duration: string | null): { startTime: string; endTime: string } {
+  switch (duration) {
+    case "half-day":
+      return { startTime: "9:00 AM", endTime: "12:00 PM" };
+    case "full-day":
+      return { startTime: "9:00 AM", endTime: "5:00 PM" };
+    case "multi-day":
+      return { startTime: "9:00 AM", endTime: "5:00 PM" };
+    default:
+      return { startTime: "9:00 AM", endTime: "5:00 PM" };
+  }
+}
 
-type ScheduleEvent = typeof mockEvents[number];
+function getDeliveryMode(mode: string | null): "Virtual" | "On-site" | "Hybrid" {
+  switch (mode) {
+    case "virtual":
+      return "Virtual";
+    case "onsite":
+      return "On-site";
+    case "hybrid":
+      return "Hybrid";
+    default:
+      return "Virtual";
+  }
+}
+
+function mapEngagementStatus(status: string): "confirmed" | "tentative" | "completed" | "processing" | "inquiry" {
+  switch (status) {
+    case "confirmed":
+    case "scheduled":
+      return "confirmed";
+    case "tentative":
+      return "tentative";
+    case "completed":
+      return "completed";
+    case "processing":
+      return "processing";
+    default:
+      return "inquiry";
+  }
+}
 
 const blockReasons = [
   { value: "vacation", label: "Vacation" },
@@ -146,6 +123,10 @@ function formatDate(date: Date | string | null | undefined): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+type EngagementWithClient = Engagement & {
+  client?: { id: string; name: string } | null;
+};
+
 export default function Schedule() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("calendar");
@@ -160,9 +141,31 @@ export default function Schedule() {
     notes: "",
   });
 
+  const { data: engagements = [], isLoading: engagementsLoading } = useQuery<EngagementWithClient[]>({
+    queryKey: ['/api/engagements'],
+  });
+
   const { data: trainers = [], isLoading: trainersLoading } = useQuery<UserType[]>({
     queryKey: ['/api/trainers'],
   });
+
+  const calendarEvents: ScheduleEvent[] = engagements
+    .filter((eng) => eng.preferredStartDate || eng.confirmedDate)
+    .map((eng) => {
+      const times = getTimeFromDuration(eng.duration);
+      const eventDate = eng.confirmedDate || eng.preferredStartDate;
+      return {
+        id: eng.id,
+        title: eng.title,
+        client: eng.client?.name || "Unknown Client",
+        date: new Date(eventDate!),
+        startTime: times.startTime,
+        endTime: times.endTime,
+        mode: getDeliveryMode(eng.deliveryMode),
+        instructor: "Unassigned",
+        status: mapEngagementStatus(eng.status),
+      };
+    });
 
   const { data: trainerAvailability = [], isLoading: availabilityLoading } = useQuery<TrainerAvailability[]>({
     queryKey: ['/api/trainers', selectedTrainerId, 'availability'],
@@ -203,7 +206,7 @@ export default function Schedule() {
   });
 
   const handleEventClick = (id: string) => {
-    const event = mockEvents.find((e) => e.id === id);
+    const event = calendarEvents.find((e) => e.id === id);
     if (event) {
       setSelectedEvent(event);
       setDialogOpen(true);
@@ -215,9 +218,12 @@ export default function Schedule() {
       case "confirmed":
         return "default";
       case "tentative":
+      case "processing":
         return "secondary";
       case "completed":
         return "outline";
+      case "inquiry":
+        return "secondary";
       default:
         return "secondary";
     }
@@ -264,11 +270,27 @@ export default function Schedule() {
         </TabsList>
 
         <TabsContent value="calendar" className="mt-6">
-          <ScheduleCalendar
-            events={mockEvents}
-            onEventClick={handleEventClick}
-            onAddEvent={() => console.log("Add event")}
-          />
+          {engagementsLoading ? (
+            <div className="space-y-4">
+              <Skeleton className="h-[400px] w-full" />
+            </div>
+          ) : calendarEvents.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <Calendar className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                <h3 className="text-lg font-medium mb-2">No Scheduled Events</h3>
+                <p className="text-muted-foreground">
+                  Training requests with start dates will appear here.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <ScheduleCalendar
+              events={calendarEvents}
+              onEventClick={handleEventClick}
+              onAddEvent={() => console.log("Add event")}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="find-slots" className="mt-6">
