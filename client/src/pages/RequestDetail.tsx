@@ -69,13 +69,16 @@ import {
   UserPlus,
   Archive,
   XCircle,
+  Copy,
+  Inbox,
 } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MaterialsChecklist } from "@/components/MaterialsChecklist";
 import { useToast } from "@/hooks/use-toast";
 import { useTimezone } from "@/contexts/TimezoneContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Engagement, Client, User, Communication, EngagementCost, EngagementDocument, ScheduledEvent, ChecklistItem, Attendee } from "@shared/schema";
+import type { Engagement, Client, User, Communication, EngagementCost, EngagementDocument, ScheduledEvent, ChecklistItem, Attendee, EngagementEmail } from "@shared/schema";
 
 type EngagementWithRelations = Engagement & { client?: Client; manager?: User };
 
@@ -198,6 +201,35 @@ export default function RequestDetail() {
     queryKey: ['/api/engagements', requestId, 'attendees'],
     enabled: !!requestId,
   });
+
+  const { data: emails = [] } = useQuery<EngagementEmail[]>({
+    queryKey: ['/api/engagements', requestId, 'emails'],
+    enabled: !!requestId,
+  });
+
+  const generateEmailAliasMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('POST', `/api/engagements/${requestId}/generate-email-alias`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/engagements', requestId] });
+      toast({ title: "Email Alias Generated", description: "Email alias has been generated for this engagement." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to generate email alias.", variant: "destructive" });
+    },
+  });
+
+  const handleCopyEmailAddress = async () => {
+    const domain = window.location.hostname.replace('www.', '');
+    const emailAddress = `${engagement?.emailAlias}@${domain}`;
+    try {
+      await navigator.clipboard.writeText(emailAddress);
+      toast({ title: "Copied", description: "Email address copied to clipboard." });
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to copy email address.", variant: "destructive" });
+    }
+  };
 
   const updateEngagementMutation = useMutation({
     mutationFn: async (data: Partial<Engagement>) => {
@@ -750,6 +782,55 @@ export default function RequestDetail() {
               )}
             </div>
 
+            <div className="border-t pt-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium">Email Filing Address</p>
+                  <p className="text-xs text-muted-foreground">Forward client emails to file them here</p>
+                </div>
+              </div>
+              {engagement.emailAlias ? (
+                <div className="mt-2 flex items-center gap-2">
+                  <div className="flex-1 p-2 bg-muted rounded-md font-mono text-sm truncate">
+                    {engagement.emailAlias}@{window.location.hostname.replace('www.', '')}
+                  </div>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        onClick={handleCopyEmailAddress}
+                        data-testid="button-copy-email-alias"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Copy email address</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-2 w-full"
+                  onClick={() => generateEmailAliasMutation.mutate()}
+                  disabled={generateEmailAliasMutation.isPending}
+                  data-testid="button-generate-email-alias"
+                >
+                  <Mail className="h-4 w-4 mr-2" />
+                  {generateEmailAliasMutation.isPending ? "Generating..." : "Generate Email Address"}
+                </Button>
+              )}
+              {emails.length > 0 && (
+                <div className="mt-2 text-xs text-muted-foreground flex items-center gap-1">
+                  <Inbox className="h-3 w-3" />
+                  <span>{emails.length} email{emails.length !== 1 ? 's' : ''} filed</span>
+                </div>
+              )}
+            </div>
+
             {engagement.objectives && (
               <div>
                 <p className="text-sm text-muted-foreground">Objectives</p>
@@ -843,6 +924,13 @@ export default function RequestDetail() {
                 Attendees
                 {attendees.length > 0 && (
                   <Badge variant="secondary" className="ml-2 text-xs">{attendees.length}</Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="emails" data-testid="tab-emails">
+                <Mail className="h-4 w-4 mr-2" />
+                Emails
+                {emails.length > 0 && (
+                  <Badge variant="secondary" className="ml-2 text-xs">{emails.length}</Badge>
                 )}
               </TabsTrigger>
             </TabsList>
@@ -1518,6 +1606,83 @@ Jane Smith, jane@example.com, Developer"
                         ))}
                       </TableBody>
                     </Table>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="emails" className="mt-4">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                  <CardTitle className="text-base">Email History</CardTitle>
+                  {!engagement?.emailAlias && (
+                    <Button 
+                      size="sm" 
+                      onClick={() => generateEmailAliasMutation.mutate()}
+                      disabled={generateEmailAliasMutation.isPending}
+                      data-testid="button-generate-email-alias-tab"
+                    >
+                      <Mail className="h-4 w-4 mr-1" />
+                      {generateEmailAliasMutation.isPending ? "Generating..." : "Generate Email Address"}
+                    </Button>
+                  )}
+                </CardHeader>
+                <CardContent>
+                  {!engagement?.emailAlias ? (
+                    <div className="text-center py-8">
+                      <Mail className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                      <p className="text-sm text-muted-foreground mb-4">
+                        Generate an email address to start filing emails for this engagement.
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Forward any client emails to the generated address to automatically file them here.
+                      </p>
+                    </div>
+                  ) : emails.length === 0 ? (
+                    <div className="text-center py-8">
+                      <Inbox className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                      <p className="text-sm text-muted-foreground mb-2">
+                        No emails filed yet
+                      </p>
+                      <div className="text-xs text-muted-foreground space-y-1">
+                        <p>Forward client emails to:</p>
+                        <p className="font-mono bg-muted px-2 py-1 rounded inline-block">
+                          {engagement.emailAlias}@{window.location.hostname.replace('www.', '')}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {emails.map((email) => (
+                        <div 
+                          key={email.id} 
+                          className="p-4 border rounded-md hover-elevate cursor-pointer"
+                          data-testid={`row-email-${email.id}`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1">
+                                <span className="font-medium truncate">
+                                  {email.fromName || email.fromEmail}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  {formatDateTime(email.receivedAt)}
+                                </span>
+                              </div>
+                              <p className="text-sm font-medium truncate mb-1">
+                                {email.subject || "(No Subject)"}
+                              </p>
+                              <p className="text-sm text-muted-foreground line-clamp-2">
+                                {email.bodyText?.substring(0, 200) || "(No content)"}
+                              </p>
+                            </div>
+                            <Badge variant="secondary" className="shrink-0">
+                              {email.direction}
+                            </Badge>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </CardContent>
               </Card>
